@@ -1,0 +1,627 @@
+using UnityEngine;
+using TMPro;
+using UnityEngine.UI;
+using System.Collections;
+using System.Collections.Generic;
+
+[RequireComponent(typeof(AudioSource))]
+public class MatchCore : MonoBehaviour
+{
+    public static MatchCore Instancia;
+
+    [Header("UI General")]
+    public TextMeshProUGUI textoNarrativo;
+    public TextMeshProUGUI textoMarcadorHUD;
+    public ScrollRect scrollRelatoRect;
+    public GameObject panelNarrativo;
+    public GameObject panelDecision;
+    public TextMeshProUGUI tituloPausa;
+
+    [SerializeField] private MatchPhaseUI gestorFasesUI;
+
+    [Header("Formaciones Visuales")]
+    public FormationVisualizer formacionesVisuales;
+
+    [Header("Cámaras")]
+    public GameObject camaraGeneral;
+    public GameObject camaraAreaRival;
+    public GameObject camaraMedioCampo;
+
+    [Header("Escenario y Físicas")]
+    public BallInput ballInput;
+    public GameObject defensorPrefab;
+    public GameObject checkpointRegate; 
+
+    [Header("Anclas de Posición")]
+    public Transform anclaCanchaCronologia; 
+    public Transform anclaCanchaJugada;     
+
+    [Header("Límites Exactos de Cancha")]
+    public float limiteAncho = 3.0f; 
+    public float limiteAlto = 4.5f;  
+
+    [Header("Pantalla de Inicio")]
+    public GameObject panelInicio;
+    public TMP_InputField inputNombreEquipo;
+    
+    [Header("Nombres de Equipos")]
+    public string nombreMiEquipo = "CHILE";
+    public string nombreRival = "ALEMANIA";
+
+    [Header("Gestión de Esfuerzo")]
+    public Slider barraEsfuerzo;
+    public Button botonBajo;
+    public Button botonNormal;
+    public Button botonAlto;
+
+    [Header("Gestión de Audios")]
+    public AudioClip audioGol;
+    public AudioClip audioRegateExitoso;
+    public AudioClip audioFallo;
+    public AudioClip audioClickBoton;
+    
+    private AudioSource audioSource;
+    private GameObject canchaContenedor; 
+    private GameObject camaraActivaActual;
+    
+    private float esfuerzoActual = 100f;
+    private int intervaloActual = 15;
+    private float costoActual = 5f;
+    private bool esfuerzoAgotado = false;
+    
+    private int minutoActual = 0;
+    private int golesFavor = 0;
+    private int golesContra = 0;
+    private bool simulando = true;
+    private string historialCompleto = "";
+    private bool jugadaActiva = false;
+    private int minutosDesdeUltimaJugada = 0;
+
+    private bool balonEnMovimiento = false;
+    private float tiempoDetenido = 0f;
+
+    public GameObject defensorSecundario; // Legado
+    private List<GameObject> defensoresClonados = new List<GameObject>();
+
+    private string[] textosFalloNeutral = {
+        "Fuerte disputa en medioterreno, el balón se pierde por línea lateral.",
+        "Infracción táctica en el centro del campo. El árbitro pide calma.",
+        "Mala entrega en la salida, regalamos la posesión.",
+        "El equipo repliega intentando cerrar los espacios al rival.",
+        "Posesión larga sin profundidad. La defensa rival cierra filas.",
+        "Un pelotazo sin destino que termina mansamente en las manos del arquero.",
+        "Falta dura. Tiro libre indirecto que no genera peligro."
+    };
+    
+    private string[] textosGolRival = {
+        "¡GOL DEL RIVAL! Un contragolpe fulminante que nos deja sin respuestas.",
+        "¡GOL DEL RIVAL! Disparo cruzado e inatajable. Un balde de agua fría.",
+        "¡GOL DEL RIVAL! Error en la marca durante un tiro de esquina y la mandan a guardar.",
+        "¡GOL DEL RIVAL! Excepcional jugada colectiva que termina en la red."
+    };
+
+    private string[] textosGolFavorAuto = {
+        "¡GOOOOOOOOL! Apareció nuestro artillero para empujarla tras un centro preciso.",
+        "¡GOOOOOOOOLAZO! Tiro libre al ángulo, una verdadera obra de arte.",
+        "¡GOOOOOOOOL! Presión alta efectiva, forzamos el error y cobramos por caja.",
+        "¡GOOOOOOOOL! Jugada de laboratorio en un córner que culmina en festejo."
+    };
+
+    void Awake()
+    {
+        Instancia = this;
+    }
+
+    void Start()
+    {
+        audioSource = GetComponent<AudioSource>();
+        if (formacionesVisuales != null) canchaContenedor = formacionesVisuales.gameObject;
+        EsconderElementosFisicos();
+
+        if (panelDecision != null) panelDecision.SetActive(false);
+        SetVisibilidadCronologia(false);
+
+        if (panelInicio != null) panelInicio.SetActive(true);
+        if (formacionesVisuales != null) formacionesVisuales.MostrarFichas(false);
+    }
+
+    public void BotonEmpezarPartido()
+    {
+        ReproducirSonido(audioClickBoton);
+        if (inputNombreEquipo != null && !string.IsNullOrEmpty(inputNombreEquipo.text)) nombreMiEquipo = inputNombreEquipo.text;
+        
+        if (panelInicio != null) panelInicio.SetActive(false);
+
+        SetVisibilidadCronologia(true);
+        ActualizarMarcador();
+        RegistrarEvento("<color=#FFD700><b>¡PITAZO INICIAL! Arranca la ilusión en este estadio.</b></color>");
+        
+        DesplazarCanchaYCamara(camaraGeneral, anclaCanchaCronologia);
+        esfuerzoActual = 100f;
+        esfuerzoAgotado = false;
+        SetModoNormal();
+        
+        if (formacionesVisuales != null) formacionesVisuales.MostrarFichas(true);
+        
+        StartCoroutine(SimularPartido());
+    }
+
+    void Update()
+    {
+        if (jugadaActiva && ballInput != null && ballInput.gameObject.activeInHierarchy)
+        {
+            if (anclaCanchaJugada == null) return;
+            
+            Vector2 pos = ballInput.transform.position;
+            Rigidbody2D rb = ballInput.GetComponent<Rigidbody2D>();
+            
+            float xRelativo = pos.x - anclaCanchaJugada.position.x;
+            float yRelativo = pos.y - anclaCanchaJugada.position.y;
+
+            if (xRelativo < -3.0f || xRelativo > 3.0f)
+            {
+                EventManager.TriggerOnBalonPerdido(); 
+                return;
+            }
+            
+            if (yRelativo < -4.5f)
+            {
+                EventManager.TriggerOnBalonPerdido();
+                return;
+            }
+
+            if (yRelativo > 4.5f)
+            {
+                if (xRelativo > -0.8f && xRelativo < 0.8f)
+                {
+                    if (yRelativo > 5.2f) EventManager.TriggerOnBalonPerdido();
+                }
+                else
+                {
+                    EventManager.TriggerOnBalonPerdido();
+                    return;
+                }
+            }
+
+            if (rb != null)
+            {
+                if (rb.linearVelocity.magnitude > 1.5f) balonEnMovimiento = true;
+
+                if (balonEnMovimiento && rb.linearVelocity.magnitude < 0.2f)
+                {
+                    tiempoDetenido += Time.deltaTime;
+                    if (tiempoDetenido > 0.5f)
+                    {
+                        EventManager.TriggerOnBalonPerdido();
+                        return;
+                    }
+                }
+                else
+                {
+                    tiempoDetenido = 0f;
+                }
+            }
+
+            if (ballInput.modoDribbling && checkpointRegate != null && checkpointRegate.activeInHierarchy)
+            {
+                if (pos.y >= checkpointRegate.transform.position.y)
+                {
+                    EventManager.TriggerOnRegateExitoso();
+                    return;
+                }
+            }
+        }
+    }
+
+    void OnEnable() 
+    { 
+        EventManager.OnGolAnotado += EventoGol;
+        EventManager.OnBalonPerdido += EventoFallo; 
+        EventManager.OnBallStolen += EventoRobo;
+        EventManager.OnRegateExitoso += EventoRegate;
+    }
+    
+    void OnDisable() 
+    { 
+        EventManager.OnGolAnotado -= EventoGol;
+        EventManager.OnBalonPerdido -= EventoFallo;
+        EventManager.OnBallStolen -= EventoRobo;
+        EventManager.OnRegateExitoso -= EventoRegate;
+    }
+
+    private void ReproducirSonido(AudioClip clip)
+    {
+        if (audioSource != null && clip != null) audioSource.PlayOneShot(clip);
+    }
+
+    public void AgitarCamara()
+    {
+        if (camaraActivaActual != null) StartCoroutine(RutinaShake(camaraActivaActual.transform));
+    }
+
+    private IEnumerator RutinaShake(Transform camTransform)
+    {
+        Vector3 posOriginal = camTransform.localPosition;
+        float elapsed = 0f;
+        while(elapsed < 0.2f)
+        {
+            camTransform.localPosition = posOriginal + (Vector3)(Random.insideUnitCircle * 0.15f);
+            elapsed += Time.deltaTime;
+            yield return null;
+        }
+        camTransform.localPosition = posOriginal;
+    }
+
+    private void RegistrarEvento(string texto)
+    {
+        if (string.IsNullOrEmpty(historialCompleto)) historialCompleto = texto;
+        else historialCompleto += "\n\n" + texto;
+
+        if (textoNarrativo != null)
+        {
+            textoNarrativo.text = historialCompleto;
+            StartCoroutine(BajarScrollAutomatico());
+        }
+    }
+
+    private IEnumerator BajarScrollAutomatico()
+    {
+        yield return new WaitForEndOfFrame();
+        Canvas.ForceUpdateCanvases();
+        if (scrollRelatoRect != null) scrollRelatoRect.verticalNormalizedPosition = 0f;
+    }
+
+    private void ActualizarMarcador()
+    {
+        textoMarcadorHUD.text = $"{nombreMiEquipo}   {golesFavor} - {golesContra}   {nombreRival}      |      MIN: {minutoActual}'";
+    }
+
+    private void SetVisibilidadCronologia(bool visible)
+    {
+        if (panelNarrativo != null)
+        {
+            CanvasGroup cg = panelNarrativo.GetComponent<CanvasGroup>();
+            if (cg == null) cg = panelNarrativo.AddComponent<CanvasGroup>();
+            cg.alpha = visible ? 1f : 0f;
+            cg.interactable = visible;
+            cg.blocksRaycasts = visible;
+        }
+    }
+
+    private void DesplazarCanchaYCamara(GameObject camaraActiva, Transform anclaDestino)
+    {
+        if (canchaContenedor != null && anclaDestino != null) canchaContenedor.transform.position = anclaDestino.position;
+
+        if (camaraGeneral != null) camaraGeneral.SetActive(false);
+        if (camaraAreaRival != null) camaraAreaRival.SetActive(false);
+        if (camaraMedioCampo != null) camaraMedioCampo.SetActive(false);
+        
+        if (camaraActiva != null) 
+        {
+            camaraActiva.SetActive(true);
+            camaraActivaActual = camaraActiva;
+        }
+    }
+
+    private void EsconderElementosFisicos()
+    {
+        if (ballInput != null) 
+        {
+            ballInput.enabled = false;
+            ballInput.gameObject.SetActive(false); 
+        }
+
+        // Limpiamos los clones generados
+        foreach (GameObject def in defensoresClonados)
+        {
+            if (def != null) Destroy(def);
+        }
+        defensoresClonados.Clear();
+
+        if (defensorPrefab != null) defensorPrefab.SetActive(false);
+        if (defensorSecundario != null) defensorSecundario.SetActive(false);
+        if (checkpointRegate != null) checkpointRegate.SetActive(false);
+    }
+
+    private void GenerarEventoAutonomo()
+    {
+        int prob = Random.Range(0, 100);
+        if (prob < 10) 
+        {
+            golesContra++;
+            ActualizarMarcador();
+            ReproducirSonido(audioFallo);
+            AgitarCamara();
+            string txt = textosGolRival[Random.Range(0, textosGolRival.Length)];
+            RegistrarEvento($"<color=#FF5252><b>Minuto {minutoActual}':</b> {txt}</color>");
+        }
+        else if (prob < 20) 
+        {
+            golesFavor++;
+            ActualizarMarcador();
+            ReproducirSonido(audioGol);
+            string txt = textosGolFavorAuto[Random.Range(0, textosGolFavorAuto.Length)];
+            RegistrarEvento($"<color=#FFD700><b>Minuto {minutoActual}':</b> {txt}</color>");
+        }
+        else 
+        {
+            string txt = textosFalloNeutral[Random.Range(0, textosFalloNeutral.Length)];
+            RegistrarEvento($"<color=#B0C4DE>Minuto {minutoActual}':</color> {txt}");
+        }
+    }
+
+    private IEnumerator SimularPartido()
+    {
+        while (minutoActual < 90)
+        {
+            if (simulando)
+            {
+                yield return new WaitForSeconds(0.5f);
+                minutoActual += 1;
+                minutosDesdeUltimaJugada += 1; 
+                ActualizarMarcador();
+
+                if (!esfuerzoAgotado)
+                {
+                    esfuerzoActual -= costoActual;
+                    if (esfuerzoActual <= 0)
+                    {
+                        esfuerzoActual = 0;
+                        esfuerzoAgotado = true;
+                        SetModoBajo(); 
+                        if (botonNormal != null) botonNormal.interactable = false; 
+                        if (botonAlto != null) botonAlto.interactable = false; 
+                    }
+                    if (barraEsfuerzo != null) barraEsfuerzo.value = esfuerzoActual;
+                }
+
+                if (minutoActual == 45 || minutoActual == 90 || minutosDesdeUltimaJugada >= intervaloActual)
+                {
+                    minutosDesdeUltimaJugada = 0; 
+                    PrepararJugadaInteractiva();
+                    yield break;
+                }
+                else if (minutoActual % 3 == 0) GenerarEventoAutonomo();
+            }
+        }
+    }
+
+    private void PrepararJugadaInteractiva()
+    {
+        simulando = false;
+        balonEnMovimiento = false;
+        tiempoDetenido = 0f;
+
+        if (minutoActual == 45)
+        {
+            RegistrarEvento("<color=#FFD700><b>Minuto 45': ¡FIN DEL PRIMER TIEMPO! El árbitro marca el centro.</b></color>");
+            gestorFasesUI.MostrarMedioTiempo();
+            return;
+        }
+
+        if (minutoActual == 90)
+        {
+            RegistrarEvento($"<color=#FFD700><b>¡FINAL DEL PARTIDO! Resultado final: {golesFavor} - {golesContra}</b></color>");
+            gestorFasesUI.MostrarFinPartido(golesFavor, golesContra);
+            return;
+        }
+
+        int tipoJugada = Random.Range(0, 2);
+        SetVisibilidadCronologia(false);
+        EsconderElementosFisicos();
+
+        // Reinicia la jugada para dormir a la IA ANTES de que el jugador vea el menú
+        if (ballInput != null) ballInput.ResetearEstadoInput();
+
+        if (formacionesVisuales != null) formacionesVisuales.MostrarFichas(false);
+        if (anclaCanchaJugada == null || defensorPrefab == null) return;
+
+        if (tipoJugada == 0) // TIRO AL ARCO
+        {
+            if (tituloPausa != null) tituloPausa.text = "¡TIRO AL ARCO!";
+            DesplazarCanchaYCamara(camaraAreaRival, anclaCanchaJugada);
+
+            Vector2 posBalon = new Vector2(
+                anclaCanchaJugada.position.x + Random.Range(-2.0f, 2.0f), 
+                anclaCanchaJugada.position.y + Random.Range(-1.5f, 0.5f)
+            );
+
+            ballInput.gameObject.SetActive(true);
+            ballInput.modoDribbling = false;
+            ballInput.transform.position = posBalon;
+            TrailRenderer tr = ballInput.GetComponent<TrailRenderer>();
+            if(tr != null) { tr.enabled = true; tr.Clear(); }
+
+            // 1. Clonar Arquero (Se mueve en la línea)
+            GameObject arquero = Instantiate(defensorPrefab);
+            arquero.SetActive(true);
+            arquero.transform.position = new Vector2(anclaCanchaJugada.position.x + Random.Range(-0.6f, 0.6f), anclaCanchaJugada.position.y + 4.45f);
+            
+            DefenderAI aiArquero = arquero.GetComponent<DefenderAI>();
+            if (aiArquero != null) { aiArquero.enabled = true; aiArquero.esArquero = true; }
+            defensoresClonados.Add(arquero);
+            
+            // 2. Clonar Barrera Estática (1 a 3 defensores inamovibles)
+            int numBarrera = Random.Range(1, 4);
+            for (int i = 0; i < numBarrera; i++)
+            {
+                GameObject barrera = Instantiate(defensorPrefab);
+                barrera.SetActive(true);
+                
+                float offsetX = Random.Range(-1.5f, 1.5f);
+                float offsetY = Random.Range(1.8f, 3.2f);
+                barrera.transform.position = new Vector2(posBalon.x + offsetX, posBalon.y + offsetY);
+                
+                // Apagamos la IA para que funcionen solo como postes de barrera física
+                DefenderAI aiBarrera = barrera.GetComponent<DefenderAI>();
+                if (aiBarrera != null) aiBarrera.enabled = false;
+                
+                defensoresClonados.Add(barrera);
+            }
+        }
+        else // REGATE DINÁMICO ESCALONADO CON 2 a 4 DEFENSAS
+        {
+            if (tituloPausa != null) tituloPausa.text = "¡ENCARA Y REGATEA!";
+            DesplazarCanchaYCamara(camaraMedioCampo, anclaCanchaJugada);
+
+            Vector2 posBalon = new Vector2(
+                anclaCanchaJugada.position.x + Random.Range(-2.0f, 2.0f), 
+                anclaCanchaJugada.position.y + Random.Range(-3.5f, -2.5f)
+            );
+
+            float velocidadJugador = 5f;
+            if (ballInput != null)
+            {
+                ballInput.gameObject.SetActive(true);
+                ballInput.modoDribbling = true;
+                ballInput.transform.position = posBalon;
+                velocidadJugador = ballInput.velocidadDribbling;
+                TrailRenderer tr = ballInput.GetComponent<TrailRenderer>();
+                if(tr != null) tr.enabled = false;
+            }
+
+            int numDefensores = Random.Range(2, 5);
+            float yAcumulado = Random.Range(1.2f, 2.0f); // El primero aparece sí o sí con margen
+            
+            for (int i = 0; i < numDefensores; i++)
+            {
+                GameObject def = Instantiate(defensorPrefab);
+                def.SetActive(true);
+                
+                float xDefensa = anclaCanchaJugada.position.x + Random.Range(-2.2f, 2.2f);
+                def.transform.position = new Vector2(xDefensa, posBalon.y + yAcumulado);
+                
+                DefenderAI aiDefensa = def.GetComponent<DefenderAI>();
+                if (aiDefensa != null) 
+                { 
+                    aiDefensa.enabled = true; 
+                    aiDefensa.esArquero = false;
+                    
+                    // FUERZA BRUTA: La velocidad del defensa siempre será entre un 65% y un 85% de TU velocidad.
+                    aiDefensa.velocidadBase = velocidadJugador * Random.Range(0.65f, 0.85f);
+                }
+                
+                defensoresClonados.Add(def);
+                yAcumulado += Random.Range(1.5f, 2.5f); // Siguiente defensa más arriba
+            }
+
+            if (checkpointRegate != null)
+            {
+                checkpointRegate.SetActive(true);
+                float alturaMeta = Mathf.Min(posBalon.y + yAcumulado, anclaCanchaJugada.position.y + 3.0f);
+                checkpointRegate.transform.position = new Vector3(anclaCanchaJugada.position.x, alturaMeta, -2f);
+                if (formacionesVisuales != null) checkpointRegate.transform.localScale = new Vector3(formacionesVisuales.anchoMediaCancha * 2f, 0.4f, 1f); 
+            }
+        }
+
+        if (panelDecision != null) panelDecision.SetActive(true);
+    }
+
+    public void EntrarALaCancha()
+    {
+        ReproducirSonido(audioClickBoton);
+        if (panelDecision != null) panelDecision.SetActive(false);
+        
+        if (ballInput != null) 
+        {
+            ballInput.ResetearEstadoInput();
+            ballInput.enabled = true; 
+        }
+        jugadaActiva = true; 
+    }
+
+    public void ContinuarSegundoTiempo()
+    {
+        ReproducirSonido(audioClickBoton);
+        RegistrarEvento("<color=#FFD700><b>Minuto 45': ¡Se reanudan las acciones en la segunda mitad!</b></color>");
+        simulando = true;
+        StartCoroutine(SimularPartido());
+    }
+
+    private void EventoGol() { StartCoroutine(RutinaFinDeJugada("¡GOOOOOOOOL! Extraordinaria resolución de cara al arco rival.", true)); }
+    private void EventoFallo() { StartCoroutine(RutinaFinDeJugada("Jugada dilapidada. El balón sale de los límites y perdemos la chance.", false)); }
+    private void EventoRobo() { StartCoroutine(RutinaFinDeJugada("¡Muralla defensiva! Nos arrebatan el esférico de los pies.", false)); }
+    private void EventoRegate() { StartCoroutine(RutinaFinDeJugada("¡Tremenda gambeta! Jugada exquisita que rompe líneas.", true)); }
+
+    private IEnumerator RutinaFinDeJugada(string mensajeResultado, bool fueExito)
+    {
+        if (!jugadaActiva) yield break;
+        jugadaActiva = false;
+        
+        if (fueExito && mensajeResultado.Contains("GOO"))
+        {
+            ReproducirSonido(audioGol);
+            golesFavor++; 
+            ActualizarMarcador();
+            yield return new WaitForSeconds(0.8f);
+        }
+        else if (fueExito && mensajeResultado.Contains("gambeta"))
+        {
+            ReproducirSonido(audioRegateExitoso);
+            yield return new WaitForSeconds(0.4f);
+        }
+        else
+        {
+            ReproducirSonido(audioFallo);
+            yield return new WaitForSeconds(0.4f);
+        }
+
+        if (ballInput != null) 
+        {
+            Rigidbody2D rb = ballInput.GetComponent<Rigidbody2D>();
+            if (rb != null) { rb.linearVelocity = Vector2.zero; rb.angularVelocity = 0f; }
+            ballInput.enabled = false;
+        }
+
+        string colorTexto = fueExito ? "#52FF78" : "#FFA07A";
+        if (fueExito && mensajeResultado.Contains("GOO")) colorTexto = "#FFD700";
+
+        SetVisibilidadCronologia(true);
+        DesplazarCanchaYCamara(camaraGeneral, anclaCanchaCronologia);
+        EsconderElementosFisicos();
+
+        if (formacionesVisuales != null) formacionesVisuales.MostrarFichas(true);
+
+        RegistrarEvento($"<color={colorTexto}><b>Minuto {minutoActual}':</b> {mensajeResultado}</color>");
+        
+        simulando = true;
+        StartCoroutine(SimularPartido());
+    }
+
+    private void ActualizarBotonesUI(Button botonActivo)
+    {
+        Color colorApagado = Color.white;
+        Color colorEncendido = new Color(0.7f, 0.7f, 0.7f, 1f);
+
+        if (botonBajo != null) botonBajo.image.color = colorApagado;
+        if (botonNormal != null) botonNormal.image.color = colorApagado;
+        if (botonAlto != null) botonAlto.image.color = colorApagado;
+        if (botonActivo != null) botonActivo.image.color = colorEncendido;
+    }
+
+    public void SetModoBajo() 
+    { 
+        ReproducirSonido(audioClickBoton);
+        intervaloActual = 20; 
+        costoActual = 0.1f; 
+        ActualizarBotonesUI(botonBajo); 
+    }
+
+    public void SetModoNormal() 
+    { 
+        ReproducirSonido(audioClickBoton);
+        if (esfuerzoAgotado) return; 
+        intervaloActual = 15; 
+        costoActual = 0.4f; 
+        ActualizarBotonesUI(botonNormal); 
+    }
+
+    public void SetModoAlto() 
+    { 
+        ReproducirSonido(audioClickBoton);
+        if (esfuerzoAgotado) return; 
+        intervaloActual = 10; 
+        costoActual = 2.5f; 
+        ActualizarBotonesUI(botonAlto); 
+    }
+}
