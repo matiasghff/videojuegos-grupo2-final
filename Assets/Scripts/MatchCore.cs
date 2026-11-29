@@ -80,6 +80,9 @@ public class MatchCore : MonoBehaviour
     private AudioSource audioSource;
     private GameObject canchaContenedor; 
     private GameObject camaraActivaActual;
+    private Coroutine sacudida;
+    private Transform camaraSacudida;
+    private Vector3 posicionAntesDeSacudir;
     
     private readonly RecursosJugador recursos = new RecursosJugador();
     private int intervaloActual = 15;
@@ -161,7 +164,7 @@ public class MatchCore : MonoBehaviour
 
     private void IniciarRonda()
     {
-        StopAllCoroutines();
+        DetenerRondaActual();
         fase = Fase.Simulacion;
         minutoActual = 0;
         golesFavor = 0;
@@ -195,17 +198,7 @@ public class MatchCore : MonoBehaviour
 
     void Update()
     {
-        if (Input.GetKeyDown(KeyCode.Escape))
-        {
-            Application.Quit();
-            return;
-        }
-
-        if (fase != Fase.Inicio && fase != Fase.Reiniciando && Input.GetKeyDown(KeyCode.Backspace))
-        {
-            VolverAlInicio();
-            return;
-        }
+        if (ProcesarEntrada()) return;
 
         if (fase == Fase.Simulacion)
             ActualizarReloj(Time.deltaTime);
@@ -275,6 +268,61 @@ public class MatchCore : MonoBehaviour
         }
     }
 
+    private bool ProcesarEntrada()
+    {
+        if (Input.GetKeyDown(KeyCode.Escape))
+        {
+            Application.Quit();
+            return true;
+        }
+
+        if (fase != Fase.Inicio && fase != Fase.Reiniciando && Input.GetKeyDown(KeyCode.Backspace))
+        {
+            VolverAlInicio();
+            return true;
+        }
+
+        bool shift = Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift);
+        return shift && AplicarAtajosDemo(Input.GetKeyDown(KeyCode.N), Input.GetKeyDown(KeyCode.R),
+            Input.GetKeyDown(KeyCode.G));
+    }
+
+    private bool AplicarAtajosDemo(bool saltar, bool darRecursos, bool ganar)
+    {
+        if (fase == Fase.Inicio || fase == Fase.Reiniciando ||
+            (inputNombreEquipo != null && inputNombreEquipo.isFocused)) return false;
+
+        if (ganar && fase != Fase.Resultado)
+        {
+            GanarPartidoDemo();
+            return true;
+        }
+
+        if (saltar && ronda < rondas.Length - 1)
+        {
+            ronda++;
+            IniciarRonda();
+            return true;
+        }
+
+        if (darRecursos)
+        {
+            recursos.DarRecursosDemo();
+            ActualizarEstaminaUI();
+            if (botonNormal != null) botonNormal.interactable = true;
+            if (botonAlto != null) botonAlto.interactable = true;
+
+            if ((fase == Fase.PreviaJugada || fase == Fase.Jugada) && ballInput != null)
+                AplicarAtributosAlBalon(recursos.AtributosEfectivos());
+
+            if (fase == Fase.Resultado) gestorFasesUI.ActualizarAtributos();
+            RegistrarEvento($"Atajo: estamina al 100% y +{RecursosJugador.XPPorPartido} XP.");
+            return true;
+        }
+
+        return false;
+    }
+
     void OnEnable() 
     { 
         EventManager.OnGolAnotado += EventoGol;
@@ -300,20 +348,32 @@ public class MatchCore : MonoBehaviour
 
     public void AgitarCamara()
     {
-        if (camaraActivaActual != null) StartCoroutine(RutinaShake(camaraActivaActual.transform));
+        if (camaraActivaActual == null) return;
+        DetenerSacudida();
+        camaraSacudida = camaraActivaActual.transform;
+        posicionAntesDeSacudir = camaraSacudida.localPosition;
+        sacudida = StartCoroutine(RutinaShake());
     }
 
-    private IEnumerator RutinaShake(Transform camTransform)
+    private void DetenerSacudida()
     {
-        Vector3 posOriginal = camTransform.localPosition;
+        if (sacudida == null) return;
+        StopCoroutine(sacudida);
+        camaraSacudida.localPosition = posicionAntesDeSacudir;
+        sacudida = null;
+    }
+
+    private IEnumerator RutinaShake()
+    {
         float elapsed = 0f;
         while(elapsed < 0.2f)
         {
-            camTransform.localPosition = posOriginal + (Vector3)(Random.insideUnitCircle * 0.15f);
+            camaraSacudida.localPosition = posicionAntesDeSacudir + (Vector3)(Random.insideUnitCircle * 0.15f);
             elapsed += Time.deltaTime;
             yield return null;
         }
-        camTransform.localPosition = posOriginal;
+        camaraSacudida.localPosition = posicionAntesDeSacudir;
+        sacudida = null;
     }
 
     private void RegistrarEvento(string texto)
@@ -384,12 +444,15 @@ public class MatchCore : MonoBehaviour
         // Limpiamos los clones generados
         foreach (GameObject def in defensoresClonados)
         {
-            if (def != null) Destroy(def);
+            if (def == null) continue;
+            def.SetActive(false);
+            Destroy(def);
         }
         defensoresClonados.Clear();
 
         if (jugadaEspecialActiva != null)
         {
+            jugadaEspecialActiva.gameObject.SetActive(false);
             Destroy(jugadaEspecialActiva.gameObject);
             jugadaEspecialActiva = null;
         }
@@ -544,9 +607,7 @@ public class MatchCore : MonoBehaviour
         EsconderElementosFisicos();
 
         AtributosCancha atributos = recursos.AtributosEfectivos();
-        ballInput.multiplicadorFuerza = atributos.Fuerza;
-        ballInput.multiplicadorPrecision = atributos.Precision;
-        ballInput.multiplicadorVelocidad = atributos.Velocidad;
+        AplicarAtributosAlBalon(atributos);
 
         if (formacionesVisuales != null) formacionesVisuales.MostrarFichas(false);
 
@@ -657,6 +718,13 @@ public class MatchCore : MonoBehaviour
         if (panelDecision != null) panelDecision.SetActive(true);
     }
 
+    private void AplicarAtributosAlBalon(AtributosCancha atributos)
+    {
+        ballInput.multiplicadorFuerza = atributos.Fuerza;
+        ballInput.multiplicadorPrecision = atributos.Precision;
+        ballInput.multiplicadorVelocidad = atributos.Velocidad;
+    }
+
     public void EntrarALaCancha()
     {
         if (fase != Fase.PreviaJugada) return;
@@ -678,6 +746,22 @@ public class MatchCore : MonoBehaviour
         gestorFasesUI.OcultarPaneles();
         ReproducirSonido(audioClickBoton);
         RegistrarEvento("<color=#FFD700><b>Minuto 45': ¡Se reanudan las acciones en la segunda mitad!</b></color>");
+    }
+
+    private void GanarPartidoDemo()
+    {
+        DetenerRondaActual();
+        gestorFasesUI.OcultarPaneles();
+        if (panelDecision != null) panelDecision.SetActive(false);
+        VolverAlRelato();
+
+        minutoActual = 90;
+        segundosAcumulados = 0f;
+        golesFavor = 3;
+        golesContra = 0;
+        ActualizarMarcador();
+        fase = Fase.Simulacion;
+        CerrarPartido();
     }
 
     private void CerrarPartido()
@@ -748,12 +832,18 @@ public class MatchCore : MonoBehaviour
             return;
         }
 
-        bool cancelandoTanda = fase == Fase.Desempate;
-        fase = Fase.Reiniciando;
-        StopAllCoroutines();
-        if (cancelandoTanda) tandaPenales.Cancelar();
+        DetenerRondaActual();
         EsconderElementosFisicos();
         SceneManager.LoadScene(escena);
+    }
+
+    private void DetenerRondaActual()
+    {
+        bool cancelandoTanda = fase == Fase.Desempate;
+        fase = Fase.Reiniciando;
+        DetenerSacudida();
+        StopAllCoroutines();
+        if (cancelandoTanda) tandaPenales.Cancelar();
     }
 
     private void EventoGol()
@@ -817,15 +907,18 @@ public class MatchCore : MonoBehaviour
         string colorTexto = resultado == ResultadoJugada.Gol ? "#FFD700" :
             resultado == ResultadoJugada.Fallo ? "#FFA07A" : "#52FF78";
 
+        VolverAlRelato();
+        RegistrarEvento($"<color={colorTexto}><b>Minuto {minutoActual}':</b> {mensajeResultado}</color>");
+
+        fase = Fase.Simulacion;
+    }
+
+    private void VolverAlRelato()
+    {
         SetVisibilidadCronologia(true);
         DesplazarCanchaYCamara(camaraGeneral, anclaCanchaCronologia);
         EsconderElementosFisicos();
-
         if (formacionesVisuales != null) formacionesVisuales.MostrarFichas(true);
-
-        RegistrarEvento($"<color={colorTexto}><b>Minuto {minutoActual}':</b> {mensajeResultado}</color>");
-        
-        fase = Fase.Simulacion;
     }
 
     private void ActualizarBotonesUI(Button botonActivo)

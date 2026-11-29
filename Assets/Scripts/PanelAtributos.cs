@@ -32,7 +32,7 @@ public class PanelAtributos : MonoBehaviour
         Actualizar();
     }
 
-    private void Actualizar()
+    public void Actualizar()
     {
         string costo = filaMejoras.activeSelf ? "   |   1 XP por mejora" : "";
         textoXP.text = $"+{RecursosJugador.XPPorPartido} XP   |   Saldo: {recursos.XP} XP{costo}";
