@@ -3,7 +3,7 @@ using UnityEngine;
 
 // =====================================================================
 // IA del COMPAÑERO RECEPTOR (Issue #6)
-// Percepción -> Árbol de decisión -> Navegación (A* si hay rivales/barrera en medio) -> Velocidad
+// Percepción -> Árbol de decisión -> Navegación (componente NavegacionIA: A* si hay rivales en medio) -> Velocidad
 //
 //  ¿Está activado? (el jugador empezó a apuntar o la jugada lo activó)
 //    No -> Esperar
@@ -42,14 +42,11 @@ public class TeammateAI : MonoBehaviour
     public float radioZona = 1.8f;
     public float radioLlegada = 0.3f;
 
-    [Header("Navegación A*")]
-    public ConfigNavegacion configNavegacion = new ConfigNavegacion();
-
     [Header("Depuración")]
     public bool colorearSegunAccion = false;
 
     public string AccionActual { get; private set; } = Esperar;
-    public NavegadorIA Navegador => navegador;
+    public NavegacionIA Navegacion => navegacion;
     public bool Activado => canMove;
 
     private Rigidbody2D rb;
@@ -62,7 +59,7 @@ public class TeammateAI : MonoBehaviour
     private Vector2 ultimoObjetivo;
 
     private NodoArbol arbol;
-    private NavegadorIA navegador;
+    private NavegacionIA navegacion;
     private readonly List<ObstaculoCircular> obstaculos = new List<ObstaculoCircular>();
 
     // Percepción
@@ -92,7 +89,8 @@ public class TeammateAI : MonoBehaviour
     void Start()
     {
         posicionInicial = rb.position;
-        navegador = new NavegadorIA(configNavegacion, radioCuerpo, ObtenerObstaculos);
+        navegacion = GetComponent<NavegacionIA>();   // componente agregado en el Inspector
+        if (navegacion != null) navegacion.Inicializar(radioCuerpo, ObtenerObstaculos);
         ConstruirArbol();
     }
 
@@ -128,7 +126,7 @@ public class TeammateAI : MonoBehaviour
     {
         BuscarPelota();
         posicionInicial = rb != null ? rb.position : (Vector2)transform.position;
-        if (navegador != null) navegador.Reiniciar();
+        if (navegacion != null) navegacion.Reiniciar();
         canMove = true;
     }
 
@@ -208,8 +206,11 @@ public class TeammateAI : MonoBehaviour
                 if (desdeCasa.magnitude > radioZona) destino = posicionInicial + desdeCasa.normalized * radioZona;
 
                 ultimoObjetivo = destino;
-                Vector2 punto = navegador.SiguientePunto(pos, destino, dt);
-                return navegador.EnTramoFinal
+                if (navegacion == null || !navegacion.enabled)
+                    return Steering.Arrival(pos, destino, speed, radioLlegada);
+
+                Vector2 punto = navegacion.SiguientePunto(pos, destino, dt);
+                return navegacion.EnTramoFinal
                     ? Steering.Arrival(pos, punto, speed, radioLlegada)
                     : Steering.Seek(pos, punto, speed);
             }
@@ -269,11 +270,5 @@ public class TeammateAI : MonoBehaviour
         if (!Application.isPlaying || !canMove) return;
         Gizmos.color = Color.green;
         Gizmos.DrawLine(transform.position, ultimoObjetivo);
-        if (navegador != null && navegador.UsandoAStar)
-        {
-            Gizmos.color = Color.cyan;
-            Vector3 anterior = transform.position;
-            foreach (Vector2 p in navegador.Ruta) { Gizmos.DrawLine(anterior, p); anterior = p; }
-        }
     }
 }

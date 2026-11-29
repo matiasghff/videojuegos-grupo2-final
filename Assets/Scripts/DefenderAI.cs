@@ -6,7 +6,7 @@ using UnityEngine;
 // Modelo de IA de la Sesión 12/13, separado en capas:
 //   1. Percepción      -> Percibir(): lee balón, distancias y estado de la jugada
 //   2. Decisión        -> árbol de decisión (ArbolDecision.cs), uno por rol
-//   3. Navegación      -> NavegadorIA: directo si la recta está libre, A* si hay obstáculos
+//   3. Navegación      -> componente NavegacionIA (opcional): directo o A* si hay obstáculos
 //   4. Velocidad       -> Steering (Seek / Arrival / Separation)
 // Todo se actualiza en FixedUpdate (paso de física, Update Method - Sesión 9).
 //
@@ -59,15 +59,12 @@ public class DefenderAI : MonoBehaviour
     [Tooltip("Si está apagado (barrera) y el balón raso lo toca, la jugada se pierde. Un globo lo supera.")]
     public bool bloqueaComoBarrera = true;
 
-    [Header("Navegación A*")]
-    public ConfigNavegacion configNavegacion = new ConfigNavegacion();
-
     [Header("Depuración")]
     [Tooltip("Pinta al agente según la acción elegida (útil en la escena de prueba).")]
     public bool colorearSegunAccion = false;
 
     public string AccionActual { get; private set; } = Esperar;
-    public NavegadorIA Navegador => navegador;
+    public NavegacionIA Navegacion => navegacion;
 
     private Transform pelota;
     private Rigidbody2D pelotaRb;
@@ -81,7 +78,7 @@ public class DefenderAI : MonoBehaviour
 
     private NodoArbol arbolDefensor;
     private NodoArbol arbolArquero;
-    private NavegadorIA navegador;
+    private NavegacionIA navegacion;
 
     // ---- Percepción (se recalcula cada paso de física) ----
     private bool jugadaIniciada;
@@ -118,7 +115,7 @@ public class DefenderAI : MonoBehaviour
         tiempoViendoTiro = 0f;
         if (sprite != null && colorearSegunAccion) sprite.color = colorOriginal;
         if (!ConIA.Contains(this)) ConIA.Add(this);
-        if (navegador != null) navegador.Reiniciar();
+        if (navegacion != null) navegacion.Reiniciar();
     }
 
     void OnDisable()
@@ -131,7 +128,8 @@ public class DefenderAI : MonoBehaviour
     void Start()
     {
         BuscarPelota();
-        navegador = new NavegadorIA(configNavegacion, radioCuerpo, ObtenerObstaculos);
+        navegacion = GetComponent<NavegacionIA>();   // componente agregado en el Inspector
+        if (navegacion != null) navegacion.Inicializar(radioCuerpo, ObtenerObstaculos);
         ConstruirArboles();
     }
 
@@ -270,15 +268,19 @@ public class DefenderAI : MonoBehaviour
         switch (accion)
         {
             case Presionar:
-                // Muy cerca: velocidad local directa (Seek), sin búsqueda
+            {
+                // Muy cerca: Seek al balón. Si la recta está libre la navegación devuelve el
+                // mismo balón (sin búsqueda); si hay conos o barrera en medio, los rodea.
                 ultimoObjetivo = posBalon;
-                deseada = Steering.Seek(pos, posBalon, velocidadBase);
+                Vector2 punto = PuntoDeRuta(pos, posBalon, dt, out _);
+                deseada = Steering.Seek(pos, punto, velocidadBase);
                 break;
+            }
 
             case Perseguir:
             {
                 ultimoObjetivo = posBalon;
-                Vector2 punto = navegador.SiguientePunto(pos, posBalon, dt);
+                Vector2 punto = PuntoDeRuta(pos, posBalon, dt, out _);
                 deseada = Steering.Seek(pos, punto, velocidadBase);
                 break;
             }
@@ -288,8 +290,8 @@ public class DefenderAI : MonoBehaviour
                 // Marca zonal: se para delante del balón, entre el balón y lo que defiende (+Y)
                 Vector2 zona = posBalon + Vector2.up * distanciaCobertura;
                 ultimoObjetivo = zona;
-                Vector2 punto = navegador.SiguientePunto(pos, zona, dt);
-                deseada = navegador.EnTramoFinal
+                Vector2 punto = PuntoDeRuta(pos, zona, dt, out bool tramoFinal);
+                deseada = tramoFinal
                     ? Steering.Arrival(pos, punto, velocidadBase, radioLlegada)
                     : Steering.Seek(pos, punto, velocidadBase);
                 break;
@@ -300,8 +302,13 @@ public class DefenderAI : MonoBehaviour
                 return Vector2.zero;
         }
 
-        // Comportamiento de grupo: separación para que no se amontonen
-        deseada += Steering.Separacion(pos, vecinos, radioSeparacion) * velocidadBase * pesoSeparacion;
+        // Comportamiento de grupo: separación para que no se amontonen.
+        // Mientras sigue una ruta A* no se aplica, para que no lo empuje contra un obstáculo.
+        bool siguiendoRuta = navegacion != null && navegacion.enabled && navegacion.UsandoAStar;
+        if (!siguiendoRuta)
+        {
+            deseada += Steering.Separacion(pos, vecinos, radioSeparacion) * velocidadBase * pesoSeparacion;
+        }
         return Vector2.ClampMagnitude(deseada, velocidadBase);
     }
 
@@ -345,6 +352,19 @@ public class DefenderAI : MonoBehaviour
         Vector2 v = Steering.Arrival(pos, ultimoObjetivo, velocidad, radioLlegada);
         v.y = 0f;
         return v;
+    }
+
+    // Navegación: si hay componente NavegacionIA lo usa (directo o A*); si no, va directo
+    private Vector2 PuntoDeRuta(Vector2 pos, Vector2 objetivo, float dt, out bool tramoFinal)
+    {
+        if (navegacion == null || !navegacion.enabled)
+        {
+            tramoFinal = true;
+            return objetivo;
+        }
+        Vector2 punto = navegacion.SiguientePunto(pos, objetivo, dt);
+        tramoFinal = navegacion.EnTramoFinal;
+        return punto;
     }
 
     // ------------------------------------------------------------------
@@ -420,19 +440,8 @@ public class DefenderAI : MonoBehaviour
     {
         if (!Application.isPlaying || !enabled) return;
 
+        // La ruta A* la dibuja el componente NavegacionIA
         Gizmos.color = Color.white;
         Gizmos.DrawLine(transform.position, ultimoObjetivo);
-
-        if (navegador != null && navegador.UsandoAStar && navegador.Ruta.Count > 0)
-        {
-            Gizmos.color = Color.cyan;
-            Vector3 anterior = transform.position;
-            foreach (Vector2 p in navegador.Ruta)
-            {
-                Gizmos.DrawLine(anterior, p);
-                Gizmos.DrawWireSphere(p, 0.03f);
-                anterior = p;
-            }
-        }
     }
 }

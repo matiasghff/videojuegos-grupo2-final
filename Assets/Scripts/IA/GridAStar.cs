@@ -22,7 +22,7 @@ public struct ObstaculoCircular
 //    Costo 1 en recto y raíz de 2 en diagonal, así la heurística euclidiana
 //    nunca sobreestima (es admisible). No se permite "cortar esquinas".
 //    Se usan las listas TO_VISIT / VISITED y cameFrom como en la clase.
-// Es costoso, por eso el NavegadorIA solo lo llama cada cierto intervalo
+// Es costoso, por eso el componente NavegacionIA solo lo llama cada cierto intervalo
 // y solo si hay un obstáculo en la línea recta.
 // =====================================================================
 
