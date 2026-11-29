@@ -1533,6 +1533,7 @@ MonoBehaviour:
   panelNarrativo: {fileID: 698263613}
   panelDecision: {fileID: 1647924039}
   tituloPausa: {fileID: 112796251}
+  textoRitmo: {fileID: 1990000003}
   gestorFasesUI: {fileID: 938666183}
   formacionesVisuales: {fileID: 1170175107}
   camaraGeneral: {fileID: 355541152}
@@ -1541,6 +1542,8 @@ MonoBehaviour:
   ballInput: {fileID: 1368844830}
   defensorPrefab: {fileID: 1082709542}
   checkpointRegate: {fileID: 1616918098}
+  prefabPase: {fileID: 0}
+  prefabPelotaParada: {fileID: 0}
   anclaCanchaCronologia: {fileID: 10925973}
   anclaCanchaJugada: {fileID: 546175347}
   limiteAncho: 3
@@ -2553,6 +2556,7 @@ RectTransform:
   - {fileID: 2114259582}
   - {fileID: 1362736563}
   - {fileID: 1539262858}
+  - {fileID: 1990000002}
   - {fileID: 1595455190}
   m_Father: {fileID: 938666182}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
@@ -6462,8 +6466,8 @@ RectTransform:
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0, y: 0}
   m_AnchorMax: {x: 1, y: 1}
-  m_AnchoredPosition: {x: 5, y: -64.927864}
-  m_SizeDelta: {x: -50, y: -178.2047}
+  m_AnchoredPosition: {x: 5, y: -94.927864}
+  m_SizeDelta: {x: -50, y: -238.2047}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!114 &1595455191
 MonoBehaviour:
@@ -6866,7 +6870,7 @@ MonoBehaviour:
       m_Calls:
       - m_Target: {fileID: 508894738}
         m_TargetAssemblyTypeName: MatchCore, Assembly-CSharp
-        m_MethodName: SetModoAlto
+        m_MethodName: SetModoBajo
         m_Mode: 1
         m_Arguments:
           m_ObjectArgument: {fileID: 0}
@@ -9254,6 +9258,112 @@ PrefabInstance:
       insertIndex: -1
       addedObject: {fileID: 1368844836}
   m_SourcePrefab: {fileID: 100100000, guid: 98e71b17960980340ae8cfa157747054, type: 3}
+--- !u!1 &1990000001
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1990000002}
+  - component: {fileID: 1990000004}
+  - component: {fileID: 1990000003}
+  - component: {fileID: 1990000005}
+  m_Layer: 5
+  m_Name: BtnRitmo
+  m_TagString: Untagged
+  m_IsActive: 1
+--- !u!224 &1990000002
+RectTransform:
+  m_ObjectHideFlags: 0
+  m_GameObject: {fileID: 1990000001}
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_Children: []
+  m_Father: {fileID: 698263614}
+  m_AnchorMin: {x: 0, y: 1}
+  m_AnchorMax: {x: 0, y: 1}
+  m_AnchoredPosition: {x: 25, y: -145}
+  m_SizeDelta: {x: 245, y: 46}
+  m_Pivot: {x: 0, y: 1}
+--- !u!114 &1990000003
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_GameObject: {fileID: 1990000001}
+  m_Enabled: 1
+  m_Script: {fileID: 11500000, guid: f4688fdb7df04437aeb418b961361dc5, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: Unity.TextMeshPro::TMPro.TextMeshProUGUI
+  m_Color: {r: 1, g: 1, b: 1, a: 1}
+  m_RaycastTarget: 1
+  m_Maskable: 1
+  m_text: "Ritmo: x1"
+  m_fontAsset: {fileID: 11400000, guid: 8f586378b4e144a9851e7b34d9b748ee, type: 2}
+  m_sharedMaterial: {fileID: 2180264, guid: 8f586378b4e144a9851e7b34d9b748ee, type: 2}
+  m_fontColor32:
+    serializedVersion: 2
+    rgba: 4294967295
+  m_fontColor: {r: 1, g: 1, b: 1, a: 1}
+  m_fontSize: 32
+  m_fontSizeBase: 32
+  m_fontWeight: 400
+  m_fontStyle: 5
+  m_HorizontalAlignment: 1
+  m_VerticalAlignment: 512
+  m_textAlignment: 65535
+  m_characterHorizontalScale: 1
+  m_isRichText: 1
+  m_isOrthographic: 1
+  m_useMaxVisibleDescender: 1
+  m_pageToDisplay: 1
+--- !u!222 &1990000004
+CanvasRenderer:
+  m_ObjectHideFlags: 0
+  m_GameObject: {fileID: 1990000001}
+  m_CullTransparentMesh: 1
+--- !u!114 &1990000005
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_GameObject: {fileID: 1990000001}
+  m_Enabled: 1
+  m_Script: {fileID: 11500000, guid: 4e29b1a8efbd4b44bb3f3716e73f07ff, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: UnityEngine.UI::UnityEngine.UI.Button
+  m_Navigation:
+    m_Mode: 3
+    m_WrapAround: 0
+    m_SelectOnUp: {fileID: 0}
+    m_SelectOnDown: {fileID: 0}
+    m_SelectOnLeft: {fileID: 0}
+    m_SelectOnRight: {fileID: 0}
+  m_Transition: 1
+  m_Colors:
+    m_NormalColor: {r: 1, g: 0.9, b: 0.55, a: 1}
+    m_HighlightedColor: {r: 1, g: 1, b: 1, a: 1}
+    m_PressedColor: {r: 0.8, g: 0.7, b: 0.4, a: 1}
+    m_SelectedColor: {r: 1, g: 1, b: 1, a: 1}
+    m_DisabledColor: {r: 0.7, g: 0.7, b: 0.7, a: 0.5}
+    m_ColorMultiplier: 1
+    m_FadeDuration: 0.1
+  m_Interactable: 1
+  m_TargetGraphic: {fileID: 1990000003}
+  m_OnClick:
+    m_PersistentCalls:
+      m_Calls:
+      - m_Target: {fileID: 508894738}
+        m_TargetAssemblyTypeName: MatchCore, Assembly-CSharp
+        m_MethodName: CambiarRitmo
+        m_Mode: 1
+        m_Arguments:
+          m_ObjectArgument: {fileID: 0}
+          m_ObjectArgumentAssemblyTypeName: UnityEngine.Object, UnityEngine
+          m_IntArgument: 0
+          m_FloatArgument: 0
+          m_StringArgument:
+          m_BoolArgument: 0
+        m_CallState: 2
 --- !u!1660057539 &9223372036854775807
 SceneRoots:
   m_ObjectHideFlags: 0
