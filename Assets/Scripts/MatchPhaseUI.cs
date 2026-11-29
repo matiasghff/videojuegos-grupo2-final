@@ -1,5 +1,4 @@
 using UnityEngine;
-using UnityEngine.SceneManagement;
 using TMPro;
 
 public class MatchPhaseUI : MonoBehaviour
@@ -8,12 +7,15 @@ public class MatchPhaseUI : MonoBehaviour
     [SerializeField] private GameObject panelMedioTiempo;
     [SerializeField] private GameObject panelFinPartido;
 
-    [Header("Textos de Resultados")]
-    [SerializeField] private TextMeshProUGUI textoGolesFavor;
-    [SerializeField] private TextMeshProUGUI textoGolesContra;
+    [SerializeField] private TextMeshProUGUI textoResultado;
+    [SerializeField] private TextMeshProUGUI textoBotonResultado;
+    [SerializeField] private MatchCore partido;
 
-    [Header("Configuración de Escena")]
-    [SerializeField] private string nombreEscenaReinicio;
+    public void OcultarPaneles()
+    {
+        panelMedioTiempo.SetActive(false);
+        panelFinPartido.SetActive(false);
+    }
 
     public void MostrarMedioTiempo()
     {
@@ -22,19 +24,18 @@ public class MatchPhaseUI : MonoBehaviour
 
     public void IniciarSegundoTiempo()
     {
-        panelMedioTiempo.SetActive(false);
-        Object.FindAnyObjectByType<MatchCore>().ContinuarSegundoTiempo();
+        partido.ContinuarSegundoTiempo();
     }
 
-    public void MostrarFinPartido(int golesFavor, int golesContra)
+    public void MostrarResultado(string resultado, string accion)
     {
-        textoGolesFavor.text = golesFavor.ToString();
-        textoGolesContra.text = golesContra.ToString();
+        textoResultado.text = resultado;
+        textoBotonResultado.text = accion;
         panelFinPartido.SetActive(true);
     }
 
-    public void ReiniciarPartido()
+    public void ContinuarDesdeResultado()
     {
-        SceneManager.LoadScene(nombreEscenaReinicio);
+        partido.ContinuarDesdeResultado();
     }
 }

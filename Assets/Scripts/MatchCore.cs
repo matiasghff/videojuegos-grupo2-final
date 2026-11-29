@@ -1,4 +1,5 @@
 using UnityEngine;
+using UnityEngine.SceneManagement;
 using TMPro;
 using UnityEngine.UI;
 using System.Collections;
@@ -8,6 +9,10 @@ using System.Collections.Generic;
 public class MatchCore : MonoBehaviour
 {
     public static MatchCore Instancia;
+
+    private enum Fase { Inicio, Simulacion, PreviaJugada, Jugada, ResolviendoJugada, Entretiempo, Desempate, Resultado, Reiniciando }
+
+    private static readonly string[] rondas = { "Cuartos de final", "Semifinal", "Final" };
 
     [Header("UI General")]
     public TextMeshProUGUI textoNarrativo;
@@ -47,6 +52,9 @@ public class MatchCore : MonoBehaviour
     [Header("Nombres de Equipos")]
     public string nombreMiEquipo = "CHILE";
     public string nombreRival = "ALEMANIA";
+    [SerializeField] private string rivalSemifinal = "FRANCIA";
+    [SerializeField] private string rivalFinal = "BRASIL";
+    [SerializeField] private TandaPenales tandaPenales;
 
     [Header("Gestión de Esfuerzo")]
     public Slider barraEsfuerzo;
@@ -72,10 +80,14 @@ public class MatchCore : MonoBehaviour
     private int minutoActual = 0;
     private int golesFavor = 0;
     private int golesContra = 0;
-    private bool simulando = true;
+    private Fase fase = Fase.Inicio;
+    private int ronda;
+    private bool ganoRonda;
     private string historialCompleto = "";
-    private bool jugadaActiva = false;
     private int minutosDesdeUltimaJugada = 0;
+
+    private bool PuedeAvanzar => ganoRonda && ronda < rondas.Length - 1;
+    private string RivalActual => ronda == 0 ? nombreRival : ronda == 1 ? rivalSemifinal : rivalFinal;
 
     private bool balonEnMovimiento = false;
     private float tiempoDetenido = 0f;
@@ -119,6 +131,7 @@ public class MatchCore : MonoBehaviour
         EsconderElementosFisicos();
 
         if (panelDecision != null) panelDecision.SetActive(false);
+        gestorFasesUI.OcultarPaneles();
         SetVisibilidadCronologia(false);
 
         if (panelInicio != null) panelInicio.SetActive(true);
@@ -127,9 +140,24 @@ public class MatchCore : MonoBehaviour
 
     public void BotonEmpezarPartido()
     {
-        ReproducirSonido(audioClickBoton);
+        if (fase != Fase.Inicio) return;
         if (inputNombreEquipo != null && !string.IsNullOrEmpty(inputNombreEquipo.text)) nombreMiEquipo = inputNombreEquipo.text;
-        
+        IniciarRonda();
+    }
+
+    private void IniciarRonda()
+    {
+        StopAllCoroutines();
+        fase = Fase.Simulacion;
+        minutoActual = 0;
+        golesFavor = 0;
+        golesContra = 0;
+        ganoRonda = false;
+        minutosDesdeUltimaJugada = 0;
+        historialCompleto = "";
+        gestorFasesUI.OcultarPaneles();
+        EsconderElementosFisicos();
+        if (panelDecision != null) panelDecision.SetActive(false);
         if (panelInicio != null) panelInicio.SetActive(false);
 
         SetVisibilidadCronologia(true);
@@ -139,6 +167,9 @@ public class MatchCore : MonoBehaviour
         DesplazarCanchaYCamara(camaraGeneral, anclaCanchaCronologia);
         esfuerzoActual = 100f;
         esfuerzoAgotado = false;
+        if (barraEsfuerzo != null) barraEsfuerzo.value = esfuerzoActual;
+        if (botonNormal != null) botonNormal.interactable = true;
+        if (botonAlto != null) botonAlto.interactable = true;
         SetModoNormal();
         
         if (formacionesVisuales != null) formacionesVisuales.MostrarFichas(true);
@@ -148,7 +179,19 @@ public class MatchCore : MonoBehaviour
 
     void Update()
     {
-        if (jugadaActiva && ballInput != null && ballInput.gameObject.activeInHierarchy)
+        if (Input.GetKeyDown(KeyCode.Escape))
+        {
+            Application.Quit();
+            return;
+        }
+
+        if (fase != Fase.Inicio && fase != Fase.Reiniciando && Input.GetKeyDown(KeyCode.Backspace))
+        {
+            VolverAlInicio();
+            return;
+        }
+
+        if (fase == Fase.Jugada && ballInput != null && ballInput.gameObject.activeInHierarchy)
         {
             if (anclaCanchaJugada == null) return;
             
@@ -273,7 +316,7 @@ public class MatchCore : MonoBehaviour
 
     private void ActualizarMarcador()
     {
-        textoMarcadorHUD.text = $"{nombreMiEquipo}   {golesFavor} - {golesContra}   {nombreRival}      |      MIN: {minutoActual}'";
+        textoMarcadorHUD.text = $"{rondas[ronda]}  |  {nombreMiEquipo} {golesFavor} - {golesContra} {RivalActual}  |  MIN: {minutoActual}'";
     }
 
     private void SetVisibilidadCronologia(bool visible)
@@ -307,6 +350,8 @@ public class MatchCore : MonoBehaviour
     {
         if (ballInput != null) 
         {
+            if (ballInput.widgetImpactoPanel != null) ballInput.widgetImpactoPanel.SetActive(false);
+            ballInput.ResetearEstadoInput();
             ballInput.enabled = false;
             ballInput.gameObject.SetActive(false); 
         }
@@ -352,48 +397,45 @@ public class MatchCore : MonoBehaviour
 
     private IEnumerator SimularPartido()
     {
-        while (minutoActual < 90)
+        while (fase == Fase.Simulacion && minutoActual < 90)
         {
-            if (simulando)
+            yield return new WaitForSeconds(0.5f);
+            minutoActual += 1;
+            minutosDesdeUltimaJugada += 1;
+            ActualizarMarcador();
+
+            if (!esfuerzoAgotado)
             {
-                yield return new WaitForSeconds(0.5f);
-                minutoActual += 1;
-                minutosDesdeUltimaJugada += 1; 
-                ActualizarMarcador();
-
-                if (!esfuerzoAgotado)
+                esfuerzoActual -= costoActual;
+                if (esfuerzoActual <= 0)
                 {
-                    esfuerzoActual -= costoActual;
-                    if (esfuerzoActual <= 0)
-                    {
-                        esfuerzoActual = 0;
-                        esfuerzoAgotado = true;
-                        SetModoBajo(); 
-                        if (botonNormal != null) botonNormal.interactable = false; 
-                        if (botonAlto != null) botonAlto.interactable = false; 
-                    }
-                    if (barraEsfuerzo != null) barraEsfuerzo.value = esfuerzoActual;
+                    esfuerzoActual = 0;
+                    esfuerzoAgotado = true;
+                    SetModoBajo();
+                    if (botonNormal != null) botonNormal.interactable = false;
+                    if (botonAlto != null) botonAlto.interactable = false;
                 }
-
-                if (minutoActual == 45 || minutoActual == 90 || minutosDesdeUltimaJugada >= intervaloActual)
-                {
-                    minutosDesdeUltimaJugada = 0; 
-                    PrepararJugadaInteractiva();
-                    yield break;
-                }
-                else if (minutoActual % 3 == 0) GenerarEventoAutonomo();
+                if (barraEsfuerzo != null) barraEsfuerzo.value = esfuerzoActual;
             }
+
+            if (minutoActual == 45 || minutoActual == 90 || minutosDesdeUltimaJugada >= intervaloActual)
+            {
+                minutosDesdeUltimaJugada = 0;
+                PrepararJugadaInteractiva();
+                yield break;
+            }
+            if (minutoActual % 3 == 0) GenerarEventoAutonomo();
         }
     }
 
     private void PrepararJugadaInteractiva()
     {
-        simulando = false;
         balonEnMovimiento = false;
         tiempoDetenido = 0f;
 
         if (minutoActual == 45)
         {
+            fase = Fase.Entretiempo;
             RegistrarEvento("<color=#FFD700><b>Minuto 45': ¡FIN DEL PRIMER TIEMPO! El árbitro marca el centro.</b></color>");
             gestorFasesUI.MostrarMedioTiempo();
             return;
@@ -401,17 +443,14 @@ public class MatchCore : MonoBehaviour
 
         if (minutoActual == 90)
         {
-            RegistrarEvento($"<color=#FFD700><b>¡FINAL DEL PARTIDO! Resultado final: {golesFavor} - {golesContra}</b></color>");
-            gestorFasesUI.MostrarFinPartido(golesFavor, golesContra);
+            CerrarPartido();
             return;
         }
 
+        fase = Fase.PreviaJugada;
         int tipoJugada = Random.Range(0, 2);
         SetVisibilidadCronologia(false);
         EsconderElementosFisicos();
-
-        // Reinicia la jugada para dormir a la IA ANTES de que el jugador vea el menú
-        if (ballInput != null) ballInput.ResetearEstadoInput();
 
         if (formacionesVisuales != null) formacionesVisuales.MostrarFichas(false);
         if (anclaCanchaJugada == null || defensorPrefab == null) return;
@@ -519,6 +558,7 @@ public class MatchCore : MonoBehaviour
 
     public void EntrarALaCancha()
     {
+        if (fase != Fase.PreviaJugada) return;
         ReproducirSonido(audioClickBoton);
         if (panelDecision != null) panelDecision.SetActive(false);
         
@@ -527,15 +567,90 @@ public class MatchCore : MonoBehaviour
             ballInput.ResetearEstadoInput();
             ballInput.enabled = true; 
         }
-        jugadaActiva = true; 
+        fase = Fase.Jugada;
     }
 
     public void ContinuarSegundoTiempo()
     {
+        if (fase != Fase.Entretiempo) return;
+        fase = Fase.Simulacion;
+        gestorFasesUI.OcultarPaneles();
         ReproducirSonido(audioClickBoton);
         RegistrarEvento("<color=#FFD700><b>Minuto 45': ¡Se reanudan las acciones en la segunda mitad!</b></color>");
-        simulando = true;
         StartCoroutine(SimularPartido());
+    }
+
+    private void CerrarPartido()
+    {
+        if (fase != Fase.Simulacion) return;
+        RegistrarEvento($"<color=#FFD700><b>¡FINAL DEL PARTIDO! Resultado final: {golesFavor} - {golesContra}</b></color>");
+
+        if (golesFavor != golesContra)
+        {
+            MostrarResultado(golesFavor > golesContra);
+            return;
+        }
+
+        fase = Fase.Desempate;
+        if (tandaPenales == null)
+        {
+            Debug.LogWarning("No hay una tanda conectada. Se usará el desempate provisional.", this);
+            MostrarResultado(Random.value < 0.5f, "Desempate provisional\n");
+            return;
+        }
+
+        int rondaEmpatada = ronda;
+        tandaPenales.Iniciar(gano =>
+        {
+            if (fase == Fase.Desempate && ronda == rondaEmpatada)
+                MostrarResultado(gano, gano ? "Ganaste por penales.\n" : "Perdiste por penales.\n");
+        });
+    }
+
+    private void MostrarResultado(bool gano, string desempate = "")
+    {
+        fase = Fase.Resultado;
+        ganoRonda = gano;
+        string mensaje;
+        if (PuedeAvanzar)
+            mensaje = $"Clasificaste: {rondas[ronda + 1]}";
+        else if (gano)
+            mensaje = "¡Ganaste la copa!";
+        else
+            mensaje = "Eliminado del torneo";
+
+        string detalle = $"{rondas[ronda]}\n{nombreMiEquipo} {golesFavor} - {golesContra} {RivalActual}\n{desempate}{mensaje}";
+        gestorFasesUI.MostrarResultado(detalle, PuedeAvanzar ? "Siguiente partido" : "Volver al inicio");
+    }
+
+    public void ContinuarDesdeResultado()
+    {
+        if (fase != Fase.Resultado) return;
+        if (!PuedeAvanzar)
+        {
+            VolverAlInicio();
+            return;
+        }
+
+        ronda++;
+        IniciarRonda();
+    }
+
+    private void VolverAlInicio()
+    {
+        int escena = gameObject.scene.buildIndex;
+        if (escena < 0)
+        {
+            Debug.LogError("La escena del partido debe estar incluida en el Build Profile.", this);
+            return;
+        }
+
+        bool cancelandoTanda = fase == Fase.Desempate;
+        fase = Fase.Reiniciando;
+        StopAllCoroutines();
+        if (cancelandoTanda) tandaPenales.Cancelar();
+        EsconderElementosFisicos();
+        SceneManager.LoadScene(escena);
     }
 
     private void EventoGol() { StartCoroutine(RutinaFinDeJugada("¡GOOOOOOOOL! Extraordinaria resolución de cara al arco rival.", true)); }
@@ -545,8 +660,8 @@ public class MatchCore : MonoBehaviour
 
     private IEnumerator RutinaFinDeJugada(string mensajeResultado, bool fueExito)
     {
-        if (!jugadaActiva) yield break;
-        jugadaActiva = false;
+        if (fase != Fase.Jugada) yield break;
+        fase = Fase.ResolviendoJugada;
         
         if (fueExito && mensajeResultado.Contains("GOO"))
         {
@@ -584,7 +699,7 @@ public class MatchCore : MonoBehaviour
 
         RegistrarEvento($"<color={colorTexto}><b>Minuto {minutoActual}':</b> {mensajeResultado}</color>");
         
-        simulando = true;
+        fase = Fase.Simulacion;
         StartCoroutine(SimularPartido());
     }
 
