@@ -25,6 +25,10 @@ public class PruebaIAController : MonoBehaviour
         public bool esRegate;
         [Tooltip("Solo para regate: la línea que hay que cruzar.")]
         public Transform meta;
+        [Tooltip("Tipo de golpeo si no es regate (Tiro, Pase...).")]
+        public TipoGolpeo tipo = TipoGolpeo.Tiro;
+        [Tooltip("Opcional (#5): si el escenario es un prefab de jugada, arrastrar aquí su JugadaPreparada. Reemplaza Inicio Pelota y Tipo.")]
+        public JugadaPreparada jugada;
     }
 
     [Header("Referencias (arrastrar en el Inspector)")]
@@ -132,15 +136,22 @@ public class PruebaIAController : MonoBehaviour
 
         // Balón
         pelota.enabled = false;
-        pelota.transform.position = e.inicioPelota.position;
-        pelotaRb.position = e.inicioPelota.position;
+        if (e.inicioPelota != null)
+        {
+            pelota.transform.position = e.inicioPelota.position;
+            pelotaRb.position = e.inicioPelota.position;
+        }
         pelotaRb.linearVelocity = Vector2.zero;
         pelotaRb.angularVelocity = 0f;
-        if (pelotaFisica != null) { pelotaFisica.ConfigurarGolpeo(0f, 0f); pelotaFisica.ResetearVuelo(); }
+        if (pelotaFisica != null) pelotaFisica.ResetearVuelo();
         pelota.modoDribbling = e.esRegate;
+        pelota.tipoGolpeo = e.tipo;
         pelota.ResetearEstadoInput();
 
         e.raiz.SetActive(true);
+
+        // Prefab de jugada (#5): coloca el balón, fija el tipo y activa al receptor
+        if (e.jugada != null) e.jugada.Iniciar(pelota);
 
         receptor = e.raiz.GetComponentInChildren<TeammateAI>();
         if (receptor != null) receptor.Activar();
@@ -215,8 +226,14 @@ public class PruebaIAController : MonoBehaviour
         System.Text.StringBuilder sb = new System.Text.StringBuilder();
         sb.AppendLine("<b>PRUEBA DE IA</b>   (1-" + escenarios.Length + " escenario, R repetir)");
         sb.AppendLine("Escenario: <b>" + e.nombre + "</b>");
-        sb.AppendLine(e.esRegate ? "Controles: WASD / flechas hasta la meta" : "Controles: arrastra el mouse hacia atrás y suelta");
+        sb.AppendLine(e.esRegate ? "Controles: WASD / flechas hasta la meta" : "Controles: arrastra hacia atrás, suelta y haz clic en el balón del selector");
         sb.AppendLine("Resultado: <b>" + (string.IsNullOrEmpty(resultado) ? "en juego..." : resultado) + "</b>");
+        if (!e.esRegate)
+        {
+            string estadoGolpe = pelota.EsperandoPrecision ? "¡CLIC EN EL BALÓN!" :
+                $"calidad {pelota.UltimaCalidad:P0}, desvío {pelota.UltimoDesvioGrados:0.0}°";
+            sb.AppendLine("Golpeo (" + pelota.tipoGolpeo + "): " + estadoGolpe);
+        }
         sb.AppendLine();
         sb.AppendLine("<b>Decisión de cada agente:</b>");
         foreach (DefenderAI d in defensores)

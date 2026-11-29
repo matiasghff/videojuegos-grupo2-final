@@ -41,6 +41,8 @@ public class BallPhysics : MonoBehaviour
 
     public void ResetearVuelo()
     {
+        factorElevacionSeleccionado = 0f;
+        factorEfectoSeleccionado = 0f;
         alturaActual = 0f;
         velocidadVertical = 0f;
         efectoActual = 0f;
@@ -50,10 +52,17 @@ public class BallPhysics : MonoBehaviour
 
     public void Shoot(Vector2 dragVector)
     {
+        IniciarVuelo(Vector2.ClampMagnitude(dragVector, maxDrag) * power);
+    }
+
+    // Issue #5: BallInput patea con este método para que la elevación y la comba
+    // elegidas en el selector de golpeo se apliquen de verdad (en la Beta nunca se aplicaban).
+    public void IniciarVuelo(Vector2 impulso)
+    {
         rb.linearVelocity = Vector2.zero;
         rb.angularVelocity = 0f;
 
-        Vector2 clampedForce = Vector2.ClampMagnitude(dragVector, maxDrag) * power;
+        Vector2 clampedForce = impulso;
         rb.AddForce(clampedForce, ForceMode2D.Impulse);
 
         // Iniciar física de elevación si el jugador golpeó en la mitad inferior del balón
