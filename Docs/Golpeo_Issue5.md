@@ -31,35 +31,18 @@
 
 ## Prefabs de jugada (`Assets/Prefabs/Jugadas`)
 Armados a mano con los prefabs del #6. Las posiciones son relativas al centro de la cancha (límites ±3 en X y ±4,5 en Y; el arco está arriba).
-- `Jugada_Pase`: receptor marcado por dos barreras y un defensor con IA.
+- `Jugada_Pase`: dos receptores con pases marcados. La mejora de Visión (#3) habilita un tercer receptor cercano con una ruta inicial libre.
 - `Jugada_TiroLibre`: barrera de 3 entre el balón y el arco, más el arquero.
 - `Jugada_Corner`: balón en el córner, receptor en el área marcado, más el arquero.
 - `Jugada_Penal`: balón en el punto penal, más el arquero. **Lo reutiliza la tanda (#7).**
 - `Arco`: sensor de gol (`GoalZone`) para escenas que no tienen cancha (prueba y tanda).
 - `SelectorGolpeo` (en `Assets/Prefabs/UI`): el selector de la Beta convertido en prefab, con barra de tiempo.
 
-## Integración en MatchCore (para @matiasghff, #2)
-```csharp
-[Header("Jugadas preparadas (#5)")]
-public JugadaPreparada[] prefabsJugada;   // arrastrar Jugada_Pase, _TiroLibre, _Corner, _Penal
-private JugadaPreparada jugadaActual;
+## Integración en MatchCore
 
-// Al elegir una de estas jugadas en PrepararJugadaInteractiva:
-DesplazarCanchaYCamara(camaraAreaRival, anclaCanchaJugada);
-jugadaActual = Instantiate(prefabsJugada[i], anclaCanchaJugada.position, Quaternion.identity);
-jugadaActual.Iniciar(ballInput);
-if (tituloPausa != null) tituloPausa.text = jugadaActual.titulo;
+El pase está conectado en `SampleScene`. `MatchCore` instancia la jugada en el ancla, configura `multiplicadorFuerza/Precision/Velocidad` en el balón y llama a `Preparar(ballInput, atributos)`. La jugada usa `ReceptorAdicional` para activar al tercer receptor. `OnPaseExitoso` cierra el pase sin cambiar el marcador. Pelota parada sigue pendiente de conexión a la rotación.
 
-// En EsconderElementosFisicos():
-if (jugadaActual != null) { Destroy(jugadaActual.gameObject); jugadaActual = null; }
-
-// En el tiro normal que ya existe, fijar el tipo (no se resetea solo):
-ballInput.tipoGolpeo = TipoGolpeo.Tiro;
-
-// Pase/córner exitoso: suscribirse a EventManager.OnPaseExitoso (hoy MatchCore no lo escucha).
-// Atributos (#3): ballInput.multiplicadorFuerza / multiplicadorPrecision / multiplicadorVelocidad.
-```
-`EntrarALaCancha()` llama a `ResetearEstadoInput()`: eso **no** borra el tipo ni la posición, así que el flujo actual sirve.
+Las escenas separadas y la tanda pueden seguir usando `Iniciar(ballInput)` sin los recursos del torneo.
 
 ## Prueba
 En `Assets/Pruebas/PruebaIA.unity`, los escenarios 5 a 8 son los prefabs de jugada. El texto muestra el tipo de golpeo, la calidad del clic y el desvío aplicado.

@@ -2,19 +2,19 @@ using UnityEngine;
 
 // =====================================================================
 // JUGADA PREPARADA (Issue #5)
-// Va en la raíz de un prefab de jugada (Pase, Tiro libre, Córner, Penal) armado
-// a mano en el Editor: dentro tiene el punto de inicio del balón y los prefabs
+// Va en la raíz de un prefab de jugada (Pase, Tiro libre, Córner, Penal).
+// Dentro tiene el punto de inicio del balón y los prefabs
 // de la IA (ArqueroIA, BarreraIA, DefensorIA, ReceptorIA) ya ubicados.
 //
 // Contrato con el partido (MatchCore, #2) y la tanda (#7):
 //   1. Instanciar el prefab en el ancla de la cancha.
-//   2. Llamar Iniciar(ballInput).
+//   2. Llamar Preparar(ballInput, atributos) o Iniciar(ballInput) para la tanda.
 //   3. Esperar UN resultado por EventManager (gol, pase, robo o balón perdido).
 //   4. Destruir la instancia al terminar.
-// Este script no crea objetos: solo coloca el balón y activa al receptor.
+// Este script no crea objetos: solo coloca el balón y activa a los receptores.
 // =====================================================================
 
-public class JugadaPreparada : MonoBehaviour
+public class JugadaPreparada : JugadaEspecial
 {
     [Header("Qué tipo de golpeo es")]
     public TipoGolpeo tipo = TipoGolpeo.Tiro;
@@ -26,10 +26,23 @@ public class JugadaPreparada : MonoBehaviour
     public Transform[] iniciosPelota;
     [Tooltip("Opcional: el compañero que recibe (pase y córner).")]
     public TeammateAI receptor;
+    [SerializeField] private TeammateAI receptorAlternativo;
+    [SerializeField] private TeammateAI receptorVision;
 
-    public void Iniciar(BallInput pelota)
+    public void Iniciar(BallInput pelota) => ColocarJugadores(pelota, false);
+
+    public override void Preparar(BallInput balon, AtributosCancha atributos)
     {
-        if (pelota == null) return;
+        ColocarJugadores(balon, atributos.ReceptorAdicional);
+    }
+
+    private void ColocarJugadores(BallInput pelota, bool incluyeReceptorExtra)
+    {
+        if (pelota == null)
+        {
+            Debug.LogError("Falta el balón para preparar la jugada.", this);
+            return;
+        }
 
         Vector3 inicio = transform.position;
         if (iniciosPelota != null && iniciosPelota.Length > 0)
@@ -56,11 +69,20 @@ public class JugadaPreparada : MonoBehaviour
 
         pelota.ResetearEstadoInput();
 
-        if (receptor != null)
+        ActivarReceptor(receptor, pelota);
+        ActivarReceptor(receptorAlternativo, pelota);
+        if (receptorVision != null)
         {
-            receptor.targetBall = pelota.transform;
-            receptor.Activar();
+            receptorVision.gameObject.SetActive(incluyeReceptorExtra);
+            if (incluyeReceptorExtra) ActivarReceptor(receptorVision, pelota);
         }
+    }
+
+    private void ActivarReceptor(TeammateAI companero, BallInput pelota)
+    {
+        if (companero == null) return;
+        companero.targetBall = pelota.transform;
+        companero.Activar();
     }
 
     void OnDrawGizmos()
