@@ -52,6 +52,8 @@ public class BallInput : MonoBehaviour
     public float UltimaCalidad { get; private set; } = 1f;
     public float UltimoDesvioGrados { get; private set; } = 0f;
     public bool EsperandoPrecision => esperandoImpacto;
+    public bool EstaApuntando => estaArrastrando;
+    public Vector2 FuerzaApuntada { get; private set; }
 
     private Rigidbody2D rb;
     private BallPhysics ballPhysics;
@@ -78,6 +80,7 @@ public class BallInput : MonoBehaviour
         estaArrastrando = false;
         esperandoImpacto = false;
         yaPateo = false;
+        FuerzaApuntada = Vector2.zero;
         jugadaIniciada = false; // ESTO CONGELA A LOS DEFENSAS
 
         if (flechaVisual != null) flechaVisual.SetActive(false);
@@ -122,6 +125,7 @@ public class BallInput : MonoBehaviour
         {
             Vector2 posActualMouse = Camera.main.ScreenToWorldPoint(Input.mousePosition);
             Vector2 direccionVector = posInicialMouse - posActualMouse;
+            FuerzaApuntada = Vector2.ClampMagnitude(direccionVector * potenciaMultiplicador, fuerzaMaxima);
 
             if (flechaVisual != null)
             {
@@ -136,6 +140,7 @@ public class BallInput : MonoBehaviour
         if (Input.GetMouseButtonUp(0) && estaArrastrando)
         {
             estaArrastrando = false;
+            FuerzaApuntada = Vector2.zero;
             if (flechaVisual != null) flechaVisual.SetActive(false);
 
             Vector2 posFinalMouse = Camera.main.ScreenToWorldPoint(Input.mousePosition);
