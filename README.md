@@ -19,6 +19,12 @@ Demo 2D de fútbol. El partido se simula minuto a minuto y se interrumpe cuando 
 - Cada partido completado da 2 XP. Si clasificas, antes de seguir puedes gastar 1 XP por mejora o guardar el saldo. Fuerza, precisión y velocidad suben 10 % por punto. **Visión** cuesta 1 XP una sola vez y habilita un tercer receptor con una línea de pase más segura. Las mejoras duran todo el torneo.
 - El panel de mejoras es un prefab que se instancia al mostrar el resultado. Los atributos afectan el golpeo, el regate y las opciones de pase en la cancha.
 
+## Atajos de demo
+
+- **Shift + N**: después de empezar el torneo, salta a la siguiente ronda. Prueba desde una jugada: debe abrir la siguiente ronda al minuto 0, sin la jugada anterior. Conserva los XP y las mejoras, pero no da XP por el partido saltado. En la final no hace nada.
+- **Shift + R**: recarga la estamina al 100 % y da 2 XP. Prueba después de gastar estamina en **Alto** o con el resultado abierto; el saldo actualizado se ve en el panel de mejoras. Puedes repetirlo para la demo.
+- Los dos atajos están inactivos en la pantalla de nombre. Se incluyen en el ejecutable para el informe de entrega.
+
 ## Trabajar en paralelo
 
 - Cada integrante abre su propio clon en Unity. `develop` es la rama compartida: actualízala con `git pull --ff-only` antes de trabajar y vuelve a sincronizar antes de subir cambios. Si usas ramas por issue, los PR van hacia `develop`. Incluye los `.meta` junto con sus assets.
@@ -27,5 +33,5 @@ Demo 2D de fútbol. El partido se simula minuto a minuto y se interrumpe cuando 
 - **Cancha (@m-esp):** `BallInput`, `BallPhysics`, actores, IA, reglas locales de cada jugada y prefabs. Prueba tus componentes en escenas de prueba independientes; entrega prefabs y registra los campos que falten enlazar en la escena principal.
 - **Pase y pelota parada (#5):** el Inspector de `GameManager` tiene un campo para cada prefab. El pase ya está conectado; los campos sin asignar no entran en la rotación. [`JugadaPreparada`](Assets/Scripts/Golpeo/JugadaPreparada.cs) coloca el balón y activa a sus receptores. La cancha informa el resultado por `EventManager`; no cambia el marcador ni reanuda el reloj.
 - **Atributos de cancha:** `MatchCore` pasa los multiplicadores efectivos al `BallInput` compartido y deja que ese componente calcule el golpeo o el regate. También pasa los atributos al preparar la jugada: `ReceptorAdicional` habilita el tercer compañero en el prefab de pase.
-- **Tanda jugable (#7):** el componente que implementa [`TandaPenales`](Assets/Scripts/TandaPenales.cs) se asigna a `MatchCore` en el Inspector. `Iniciar` recibe un callback: devuelve `true` si gana el jugador, sin cambiar el marcador del partido. `Cancelar` limpia la tanda al volver al inicio. Sin componente asignado, el torneo usa un desempate provisional identificado en el resultado.
+- **Tanda jugable (#7):** el componente que implementa [`TandaPenales`](Assets/Scripts/TandaPenales.cs) se asigna a `MatchCore` en el Inspector. `Iniciar` recibe un callback: devuelve `true` si gana el jugador, sin cambiar el marcador del partido. `Cancelar` limpia la tanda al volver al inicio o saltar de ronda. Sin componente asignado, el torneo usa un desempate provisional identificado en el resultado.
 - El ejecutable de entrega es para macOS. El otro integrante puede desarrollar y probar la misma base en Unity para Windows sin modificar los ajustes de plataforma compartidos para su trabajo diario.

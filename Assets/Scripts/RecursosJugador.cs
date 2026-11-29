@@ -34,6 +34,12 @@ public class RecursosJugador
 
     public void ReiniciarEstamina() => Estamina = 100f;
 
+    public void DarRecursosDemo()
+    {
+        ReiniciarEstamina();
+        XP += XPPorPartido;
+    }
+
     public void Desgastar(float costo) => Estamina = Mathf.Clamp(Estamina - costo, 0f, 100f);
 
     public void CompletarPartido(int ronda)

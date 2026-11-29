@@ -51,4 +51,9 @@ public class MatchPhaseUI : MonoBehaviour
     {
         partido.ContinuarDesdeResultado();
     }
+
+    public void ActualizarAtributos()
+    {
+        if (panelAtributos != null) panelAtributos.Actualizar();
+    }
 }
