@@ -283,13 +283,20 @@ public class MatchCore : MonoBehaviour
         }
 
         bool shift = Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift);
-        return shift && AplicarAtajosDemo(Input.GetKeyDown(KeyCode.N), Input.GetKeyDown(KeyCode.R));
+        return shift && AplicarAtajosDemo(Input.GetKeyDown(KeyCode.N), Input.GetKeyDown(KeyCode.R),
+            Input.GetKeyDown(KeyCode.G));
     }
 
-    private bool AplicarAtajosDemo(bool saltar, bool darRecursos)
+    private bool AplicarAtajosDemo(bool saltar, bool darRecursos, bool ganar)
     {
         if (fase == Fase.Inicio || fase == Fase.Reiniciando ||
             (inputNombreEquipo != null && inputNombreEquipo.isFocused)) return false;
+
+        if (ganar && fase != Fase.Resultado)
+        {
+            GanarPartidoDemo();
+            return true;
+        }
 
         if (saltar && ronda < rondas.Length - 1)
         {
@@ -741,6 +748,22 @@ public class MatchCore : MonoBehaviour
         RegistrarEvento("<color=#FFD700><b>Minuto 45': ¡Se reanudan las acciones en la segunda mitad!</b></color>");
     }
 
+    private void GanarPartidoDemo()
+    {
+        DetenerRondaActual();
+        gestorFasesUI.OcultarPaneles();
+        if (panelDecision != null) panelDecision.SetActive(false);
+        VolverAlRelato();
+
+        minutoActual = 90;
+        segundosAcumulados = 0f;
+        golesFavor = 3;
+        golesContra = 0;
+        ActualizarMarcador();
+        fase = Fase.Simulacion;
+        CerrarPartido();
+    }
+
     private void CerrarPartido()
     {
         if (fase != Fase.Simulacion) return;
@@ -884,15 +907,18 @@ public class MatchCore : MonoBehaviour
         string colorTexto = resultado == ResultadoJugada.Gol ? "#FFD700" :
             resultado == ResultadoJugada.Fallo ? "#FFA07A" : "#52FF78";
 
+        VolverAlRelato();
+        RegistrarEvento($"<color={colorTexto}><b>Minuto {minutoActual}':</b> {mensajeResultado}</color>");
+
+        fase = Fase.Simulacion;
+    }
+
+    private void VolverAlRelato()
+    {
         SetVisibilidadCronologia(true);
         DesplazarCanchaYCamara(camaraGeneral, anclaCanchaCronologia);
         EsconderElementosFisicos();
-
         if (formacionesVisuales != null) formacionesVisuales.MostrarFichas(true);
-
-        RegistrarEvento($"<color={colorTexto}><b>Minuto {minutoActual}':</b> {mensajeResultado}</color>");
-        
-        fase = Fase.Simulacion;
     }
 
     private void ActualizarBotonesUI(Button botonActivo)

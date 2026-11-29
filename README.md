@@ -23,7 +23,8 @@ Demo 2D de fútbol. El partido se simula minuto a minuto y se interrumpe cuando 
 
 - **Shift + N**: después de empezar el torneo, salta a la siguiente ronda. Prueba desde una jugada: debe abrir la siguiente ronda al minuto 0, sin la jugada anterior. Conserva los XP y las mejoras, pero no da XP por el partido saltado. En la final no hace nada.
 - **Shift + R**: recarga la estamina al 100 % y da 2 XP. Prueba después de gastar estamina en **Alto** o con el resultado abierto; el saldo actualizado se ve en el panel de mejoras. Puedes repetirlo para la demo.
-- Los dos atajos están inactivos en la pantalla de nombre. Se incluyen en el ejecutable para el informe de entrega.
+- **Shift + G**: termina el partido en curso con victoria 3–0 y da los 2 XP normales. Prueba desde una jugada o en el descanso: aparece el resultado y puedes continuar. En la final ganas la copa. No cambia un resultado que ya se mostró.
+- Los atajos están inactivos en la pantalla de nombre. Se incluyen en el ejecutable para el informe de entrega.
 
 ## Trabajar en paralelo
 
