@@ -1,63 +1,438 @@
+using System.Collections.Generic;
 using UnityEngine;
 
+// =====================================================================
+// IA de DEFENSOR y ARQUERO (Issue #6)
+// Modelo de IA de la Sesión 12/13, separado en capas:
+//   1. Percepción      -> Percibir(): lee balón, distancias y estado de la jugada
+//   2. Decisión        -> árbol de decisión (ArbolDecision.cs), uno por rol
+//   3. Navegación      -> NavegadorIA: directo si la recta está libre, A* si hay obstáculos
+//   4. Velocidad       -> Steering (Seek / Arrival / Separation)
+// Todo se actualiza en FixedUpdate (paso de física, Update Method - Sesión 9).
+//
+// Contrato con MatchCore (NO cambiar nombres): esArquero, velocidadBase, enabled.
+// Un DefenderAI apagado (enabled = false) es una "barrera": no decide ni se mueve,
+// pero bloquea el balón raso y los demás agentes lo rodean como obstáculo.
+// =====================================================================
+
+[RequireComponent(typeof(Rigidbody2D))]
 public class DefenderAI : MonoBehaviour
 {
+    public const string Esperar = "Esperar";
+    public const string Presionar = "Presionar";
+    public const string Perseguir = "Perseguir";
+    public const string Cubrir = "Cubrir";
+    public const string CubrirAngulo = "Cubrir ángulo";
+    public const string LeerTiro = "Leer tiro";
+    public const string AtajarTiro = "Atajar tiro";
+
+    // Registro de agentes (lo usan la percepción y el proveedor de obstáculos)
+    public static readonly List<DefenderAI> Todos = new List<DefenderAI>();    // activos en escena (con o sin IA)
+    public static readonly List<DefenderAI> ConIA = new List<DefenderAI>();    // con la IA encendida
+
+    [Header("Rol (MatchCore los asigna al clonar)")]
     public bool esArquero = false;
     public float velocidadBase = 3f;
-    
-    private Transform pelota;
-    private Rigidbody2D rb;
-    private BallInput ballInput;
-    private float tiempoActivo = 0f;
 
-    void Start()
+    [Header("Defensor de campo")]
+    [Tooltip("Si el balón está a esta distancia o menos, va directo a quitarlo.")]
+    public float radioPresion = 1.2f;
+    [Tooltip("Cuánto se adelanta al balón el defensor que cubre (hacia el arco/meta que defiende, +Y).")]
+    public float distanciaCobertura = 1.0f;
+    public float radioLlegada = 0.4f;
+    public float radioSeparacion = 0.6f;
+    public float pesoSeparacion = 0.6f;
+
+    [Header("Arquero (se mueve solo en su línea: no necesita A*)")]
+    public float centroArcoX = 0f;
+    public float mitadAnchoArco = 1.0f;
+    [Tooltip("Segundos que tarda en reaccionar a un tiro (respuesta no instantánea).")]
+    public float tiempoReaccion = 0.25f;
+    [Tooltip("Multiplicador de velocidad al lanzarse a atajar.")]
+    public float multiplicadorReaccion = 1.6f;
+    [Tooltip("0 = se queda al centro, 1 = sigue la X del balón. Cierra el ángulo de tiro.")]
+    [Range(0f, 1f)] public float factorCierreAngulo = 0.6f;
+    [Tooltip("Velocidad en Y a partir de la cual el balón se considera un tiro al arco.")]
+    public float umbralTiro = 1.0f;
+
+    [Header("Barrera (IA apagada)")]
+    [Tooltip("Si está apagado (barrera) y el balón raso lo toca, la jugada se pierde. Un globo lo supera.")]
+    public bool bloqueaComoBarrera = true;
+
+    [Header("Navegación A*")]
+    public ConfigNavegacion configNavegacion = new ConfigNavegacion();
+
+    [Header("Depuración")]
+    [Tooltip("Pinta al agente según la acción elegida (útil en la escena de prueba).")]
+    public bool colorearSegunAccion = false;
+
+    public string AccionActual { get; private set; } = Esperar;
+    public NavegadorIA Navegador => navegador;
+
+    private Transform pelota;
+    private Rigidbody2D pelotaRb;
+    private BallInput ballInput;
+    private BallPhysics ballPhysics;
+    private Rigidbody2D rb;
+    private SpriteRenderer sprite;
+    private Color colorOriginal;
+    private float tiempoActivo = 0f;
+    private float radioCuerpo = 0.15f;
+
+    private NodoArbol arbolDefensor;
+    private NodoArbol arbolArquero;
+    private NavegadorIA navegador;
+
+    // ---- Percepción (se recalcula cada paso de física) ----
+    private bool jugadaIniciada;
+    private float distanciaBalon;
+    private bool soyElMasCercano;
+    private bool balonHaciaArco;
+    private float tiempoViendoTiro;
+
+    private readonly List<Vector2> vecinos = new List<Vector2>();
+    private readonly List<ObstaculoCircular> obstaculos = new List<ObstaculoCircular>();
+    private Vector2 ultimoObjetivo;
+
+    void Awake()
     {
-        GameObject pelotaObj = GameObject.FindGameObjectWithTag("Pelota");
-        if (pelotaObj != null) 
-        {
-            pelota = pelotaObj.transform;
-            ballInput = pelotaObj.GetComponent<BallInput>(); 
-        }
         rb = GetComponent<Rigidbody2D>();
+        sprite = GetComponent<SpriteRenderer>();
+        if (sprite != null) colorOriginal = sprite.color;
+
+        CircleCollider2D col = GetComponent<CircleCollider2D>();
+        if (col != null) radioCuerpo = col.radius * Mathf.Max(transform.lossyScale.x, transform.lossyScale.y);
+
+        Todos.Add(this);
+    }
+
+    void OnDestroy()
+    {
+        Todos.Remove(this);
+        ConIA.Remove(this);
     }
 
     void OnEnable()
     {
         tiempoActivo = 0f;
+        tiempoViendoTiro = 0f;
+        if (sprite != null && colorearSegunAccion) sprite.color = colorOriginal;
+        if (!ConIA.Contains(this)) ConIA.Add(this);
+        if (navegador != null) navegador.Reiniciar();
+    }
+
+    void OnDisable()
+    {
+        ConIA.Remove(this);
+        AccionActual = "Barrera";
+        if (sprite != null && colorearSegunAccion) sprite.color = Color.gray;
+    }
+
+    void Start()
+    {
+        BuscarPelota();
+        navegador = new NavegadorIA(configNavegacion, radioCuerpo, ObtenerObstaculos);
+        ConstruirArboles();
+    }
+
+    // ------------------------------------------------------------------
+    // Construcción de los árboles (igual que ControllerComponent.InitializeTree() de la clase)
+    // ------------------------------------------------------------------
+    private void ConstruirArboles()
+    {
+        // ----- Defensor de campo -----
+        //  ¿Jugada iniciada?
+        //    No  -> Esperar
+        //    Sí  -> ¿Balón a menos de radioPresion?
+        //             Sí -> Presionar (directo al balón)
+        //             No -> ¿Soy el defensor más cercano?
+        //                     Sí -> Perseguir (con navegación/A*)
+        //                     No -> Cubrir (marcar la zona delante del balón)
+        NodoAccion esperar = new NodoAccion(Esperar);
+        NodoAccion presionar = new NodoAccion(Presionar);
+        NodoAccion perseguir = new NodoAccion(Perseguir);
+        NodoAccion cubrir = new NodoAccion(Cubrir);
+
+        DecisionBool masCercano = new DecisionBool("¿Soy el defensor más cercano?", () => soyElMasCercano);
+        masCercano.nodoSi = perseguir;
+        masCercano.nodoNo = cubrir;
+
+        DecisionRango balonCerca = new DecisionRango("¿Balón cerca?", () => distanciaBalon, 0f, radioPresion);
+        balonCerca.nodoSi = presionar;
+        balonCerca.nodoNo = masCercano;
+
+        DecisionBool iniciada = new DecisionBool("¿Jugada iniciada?", () => jugadaIniciada);
+        iniciada.nodoSi = balonCerca;
+        iniciada.nodoNo = esperar;
+
+        arbolDefensor = iniciada;
+
+        // ----- Arquero -----
+        //  ¿Jugada iniciada?
+        //    No -> Esperar
+        //    Sí -> ¿El balón va hacia el arco?
+        //            No -> Cubrir ángulo
+        //            Sí -> ¿Ya pasó el tiempo de reacción?
+        //                    No -> Leer tiro (se queda quieto)
+        //                    Sí -> Atajar tiro (va al punto donde el balón cruza su línea)
+        NodoAccion esperarArq = new NodoAccion(Esperar);
+        NodoAccion cubrirAngulo = new NodoAccion(CubrirAngulo);
+        NodoAccion leerTiro = new NodoAccion(LeerTiro);
+        NodoAccion atajar = new NodoAccion(AtajarTiro);
+
+        DecisionRango reaccion = new DecisionRango("¿Pasó el tiempo de reacción?", () => tiempoViendoTiro, tiempoReaccion, float.PositiveInfinity);
+        reaccion.nodoSi = atajar;
+        reaccion.nodoNo = leerTiro;
+
+        DecisionBool haciaArco = new DecisionBool("¿El balón va hacia el arco?", () => balonHaciaArco);
+        haciaArco.nodoSi = reaccion;
+        haciaArco.nodoNo = cubrirAngulo;
+
+        DecisionBool iniciadaArq = new DecisionBool("¿Jugada iniciada?", () => jugadaIniciada);
+        iniciadaArq.nodoSi = haciaArco;
+        iniciadaArq.nodoNo = esperarArq;
+
+        arbolArquero = iniciadaArq;
     }
 
     void FixedUpdate()
     {
-        tiempoActivo += Time.fixedDeltaTime;
+        float dt = Time.fixedDeltaTime;
+        tiempoActivo += dt;
 
+        if (pelota == null) BuscarPelota();
         if (pelota == null || ballInput == null) return;
 
-        // Se mantienen estáticos hasta que inicias el movimiento/disparo
-        if (!ballInput.jugadaIniciada) return;
+        // 1. Percepción
+        Percibir(dt);
 
-        Vector2 targetPos;
+        // 2. Decisión (Root.Decide())
+        NodoAccion accion = (esArquero ? arbolArquero : arbolDefensor).Decidir();
+        AccionActual = accion.Nombre;
+
+        // 3 y 4. Navegación + velocidad
+        Vector2 velocidad = esArquero ? VelocidadArquero(accion.Nombre) : VelocidadDefensor(accion.Nombre, dt);
+
+        Vector2 nuevaPos = rb.position + velocidad * dt;
         if (esArquero)
         {
-            float targetX = Mathf.Clamp(pelota.position.x, -1.0f, 1.0f);
-            targetPos = new Vector2(targetX, transform.position.y);
+            nuevaPos.y = rb.position.y; // el arquero no sale de su línea
+            nuevaPos.x = Mathf.Clamp(nuevaPos.x, centroArcoX - mitadAnchoArco, centroArcoX + mitadAnchoArco);
+        }
+        rb.MovePosition(nuevaPos);
+
+        if (colorearSegunAccion && sprite != null) sprite.color = ColorDeAccion(accion.Nombre);
+    }
+
+    // ------------------------------------------------------------------
+    // 1. PERCEPCIÓN
+    // ------------------------------------------------------------------
+    private void Percibir(float dt)
+    {
+        Vector2 pos = rb.position;
+        Vector2 posBalon = pelota.position;
+        Vector2 velBalon = pelotaRb != null ? pelotaRb.linearVelocity : Vector2.zero;
+
+        jugadaIniciada = ballInput.jugadaIniciada;
+        distanciaBalon = Vector2.Distance(pos, posBalon);
+
+        // ¿Soy el defensor de campo (con IA) más cercano al balón?
+        soyElMasCercano = true;
+        foreach (DefenderAI otro in ConIA)
+        {
+            if (otro == this || otro.esArquero) continue;
+            if (Vector2.Distance(otro.transform.position, posBalon) < distanciaBalon - 0.001f)
+            {
+                soyElMasCercano = false;
+                break;
+            }
+        }
+
+        balonHaciaArco = velBalon.y > umbralTiro && posBalon.y < pos.y;
+        tiempoViendoTiro = balonHaciaArco ? tiempoViendoTiro + dt : 0f;
+
+        vecinos.Clear();
+        foreach (DefenderAI otro in ConIA)
+        {
+            if (otro != this && !otro.esArquero) vecinos.Add(otro.transform.position);
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // 3-4. NAVEGACIÓN Y VELOCIDAD - Defensor de campo
+    // ------------------------------------------------------------------
+    private Vector2 VelocidadDefensor(string accion, float dt)
+    {
+        Vector2 pos = rb.position;
+        Vector2 posBalon = pelota.position;
+        Vector2 deseada;
+
+        switch (accion)
+        {
+            case Presionar:
+                // Muy cerca: velocidad local directa (Seek), sin búsqueda
+                ultimoObjetivo = posBalon;
+                deseada = Steering.Seek(pos, posBalon, velocidadBase);
+                break;
+
+            case Perseguir:
+            {
+                ultimoObjetivo = posBalon;
+                Vector2 punto = navegador.SiguientePunto(pos, posBalon, dt);
+                deseada = Steering.Seek(pos, punto, velocidadBase);
+                break;
+            }
+
+            case Cubrir:
+            {
+                // Marca zonal: se para delante del balón, entre el balón y lo que defiende (+Y)
+                Vector2 zona = posBalon + Vector2.up * distanciaCobertura;
+                ultimoObjetivo = zona;
+                Vector2 punto = navegador.SiguientePunto(pos, zona, dt);
+                deseada = navegador.EnTramoFinal
+                    ? Steering.Arrival(pos, punto, velocidadBase, radioLlegada)
+                    : Steering.Seek(pos, punto, velocidadBase);
+                break;
+            }
+
+            default: // Esperar
+                ultimoObjetivo = pos;
+                return Vector2.zero;
+        }
+
+        // Comportamiento de grupo: separación para que no se amontonen
+        deseada += Steering.Separacion(pos, vecinos, radioSeparacion) * velocidadBase * pesoSeparacion;
+        return Vector2.ClampMagnitude(deseada, velocidadBase);
+    }
+
+    // ------------------------------------------------------------------
+    // 3-4. VELOCIDAD - Arquero (limitado a una línea: no se usa A*)
+    // ------------------------------------------------------------------
+    private Vector2 VelocidadArquero(string accion)
+    {
+        Vector2 pos = rb.position;
+        Vector2 posBalon = pelota.position;
+        float objetivoX;
+        float velocidad = velocidadBase;
+
+        switch (accion)
+        {
+            case CubrirAngulo:
+                objetivoX = centroArcoX + (posBalon.x - centroArcoX) * factorCierreAngulo;
+                break;
+
+            case AtajarTiro:
+            {
+                // Predicción lineal: dónde cruza el balón la línea del arquero
+                Vector2 velBalon = pelotaRb != null ? pelotaRb.linearVelocity : Vector2.zero;
+                objetivoX = posBalon.x;
+                if (velBalon.y > 0.01f)
+                {
+                    float t = (pos.y - posBalon.y) / velBalon.y;
+                    objetivoX = posBalon.x + velBalon.x * t;
+                }
+                velocidad = velocidadBase * multiplicadorReaccion;
+                break;
+            }
+
+            default: // Esperar / Leer tiro: se queda donde está
+                ultimoObjetivo = pos;
+                return Vector2.zero;
+        }
+
+        objetivoX = Mathf.Clamp(objetivoX, centroArcoX - mitadAnchoArco, centroArcoX + mitadAnchoArco);
+        ultimoObjetivo = new Vector2(objetivoX, pos.y);
+        Vector2 v = Steering.Arrival(pos, ultimoObjetivo, velocidad, radioLlegada);
+        v.y = 0f;
+        return v;
+    }
+
+    // ------------------------------------------------------------------
+    // Obstáculos para A*: barreras (defensores sin IA) + objetos con AIObstacle
+    // ------------------------------------------------------------------
+    private List<ObstaculoCircular> ObtenerObstaculos()
+    {
+        obstaculos.Clear();
+        foreach (DefenderAI d in Todos)
+        {
+            if (d == this || d.enabled || !d.gameObject.activeInHierarchy) continue;
+            obstaculos.Add(new ObstaculoCircular(d.transform.position, d.radioCuerpo));
+        }
+        foreach (AIObstacle o in AIObstacle.Todos)
+        {
+            obstaculos.Add(new ObstaculoCircular(o.transform.position, o.RadioMundo));
+        }
+        return obstaculos;
+    }
+
+    private void BuscarPelota()
+    {
+        GameObject pelotaObj = GameObject.FindGameObjectWithTag("Pelota");
+        if (pelotaObj == null) return;
+        pelota = pelotaObj.transform;
+        pelotaRb = pelotaObj.GetComponent<Rigidbody2D>();
+        ballInput = pelotaObj.GetComponent<BallInput>();
+        ballPhysics = pelotaObj.GetComponent<BallPhysics>();
+    }
+
+    // ------------------------------------------------------------------
+    // Intercepción (Observer: se avisa al EventManager, MatchCore decide qué pasa)
+    // OJO: Unity envía los triggers también a componentes apagados, por eso
+    // aquí se distingue entre agente con IA y barrera.
+    // ------------------------------------------------------------------
+    private void OnTriggerEnter2D(Collider2D collision)
+    {
+        if (!collision.gameObject.CompareTag("Pelota")) return;
+
+        bool balonElevado = ballPhysics != null && ballPhysics.EstaElevadaSobreDefensor();
+
+        if (enabled)
+        {
+            if (tiempoActivo <= 0.5f) return;             // gracia: sin robos "fantasma" al aparecer
+            if (!esArquero && balonElevado) return;       // un globo pasa por encima del defensor
         }
         else
         {
-            // El defensor simplemente va hacia la posición de la pelota
-            targetPos = pelota.position;
+            if (!bloqueaComoBarrera || balonElevado) return;
+            if (ballInput == null) BuscarPelota();
+            if (ballInput == null || !ballInput.jugadaIniciada) return;
         }
 
-        // CORRECCIÓN CLAVE: MoveTowards garantiza velocidad constante en unidades/segundo, eliminando el efecto "misil" de Lerp
-        Vector2 nuevaPos = Vector2.MoveTowards(transform.position, targetPos, velocidadBase * Time.fixedDeltaTime);
-        rb.MovePosition(nuevaPos);
+        if (MatchCore.Instancia != null) MatchCore.Instancia.AgitarCamara();
+        EventManager.TriggerOnBallStolen();
     }
 
-    private void OnTriggerEnter2D(Collider2D collision)
+    private static Color ColorDeAccion(string accion)
     {
-        if (tiempoActivo > 0.5f && collision.gameObject.CompareTag("Pelota"))
+        switch (accion)
         {
-            if (MatchCore.Instancia != null) MatchCore.Instancia.AgitarCamara();
-            EventManager.TriggerOnBallStolen();
+            case Presionar: return new Color(1f, 0.1f, 0.1f);
+            case Perseguir: return new Color(1f, 0.5f, 0f);
+            case Cubrir: return new Color(0.9f, 0.9f, 0.1f);
+            case CubrirAngulo: return new Color(0.2f, 0.8f, 1f);
+            case LeerTiro: return new Color(0.6f, 0.4f, 1f);
+            case AtajarTiro: return new Color(1f, 0.2f, 0.8f);
+            default: return new Color(0.55f, 0.55f, 0.55f);
+        }
+    }
+
+    void OnDrawGizmos()
+    {
+        if (!Application.isPlaying || !enabled) return;
+
+        Gizmos.color = Color.white;
+        Gizmos.DrawLine(transform.position, ultimoObjetivo);
+
+        if (navegador != null && navegador.UsandoAStar && navegador.Ruta.Count > 0)
+        {
+            Gizmos.color = Color.cyan;
+            Vector3 anterior = transform.position;
+            foreach (Vector2 p in navegador.Ruta)
+            {
+                Gizmos.DrawLine(anterior, p);
+                Gizmos.DrawWireSphere(p, 0.03f);
+                anterior = p;
+            }
         }
     }
 }
