@@ -66,6 +66,7 @@ public class MatchCore : MonoBehaviour
 
     [Header("Gestión de Esfuerzo")]
     public Slider barraEsfuerzo;
+    [SerializeField] private TextMeshProUGUI textoEstamina;
     public Button botonBajo;
     public Button botonNormal;
     public Button botonAlto;
@@ -80,10 +81,9 @@ public class MatchCore : MonoBehaviour
     private GameObject canchaContenedor; 
     private GameObject camaraActivaActual;
     
-    private float esfuerzoActual = 100f;
+    private readonly RecursosJugador recursos = new RecursosJugador();
     private int intervaloActual = 15;
-    private float costoActual = 5f;
-    private bool esfuerzoAgotado = false;
+    private float costoActual = 0.4f;
     
     private int minutoActual = 0;
     private int golesFavor = 0;
@@ -184,9 +184,8 @@ public class MatchCore : MonoBehaviour
         RegistrarEvento("<color=#FFD700><b>¡PITAZO INICIAL! Arranca la ilusión en este estadio.</b></color>");
         
         DesplazarCanchaYCamara(camaraGeneral, anclaCanchaCronologia);
-        esfuerzoActual = 100f;
-        esfuerzoAgotado = false;
-        if (barraEsfuerzo != null) barraEsfuerzo.value = esfuerzoActual;
+        recursos.ReiniciarEstamina();
+        ActualizarEstaminaUI();
         if (botonNormal != null) botonNormal.interactable = true;
         if (botonAlto != null) botonAlto.interactable = true;
         SetModoNormal();
@@ -210,7 +209,7 @@ public class MatchCore : MonoBehaviour
 
         if (fase == Fase.Simulacion)
             ActualizarReloj(Time.deltaTime);
-        else if (fase == Fase.Jugada && jugadaEspecialActiva == null && ballInput != null && ballInput.gameObject.activeInHierarchy)
+        else if (fase == Fase.Jugada && ballInput != null && ballInput.gameObject.activeInHierarchy)
         {
             if (anclaCanchaJugada == null) return;
             
@@ -249,7 +248,8 @@ public class MatchCore : MonoBehaviour
             {
                 if (rb.linearVelocity.magnitude > 1.5f) balonEnMovimiento = true;
 
-                if (balonEnMovimiento && rb.linearVelocity.magnitude < 0.2f)
+                bool yaPateo = !ballInput.modoDribbling && ballInput.jugadaIniciada;
+                if ((balonEnMovimiento || yaPateo) && rb.linearVelocity.magnitude < 0.2f)
                 {
                     tiempoDetenido += Time.deltaTime;
                     if (tiempoDetenido > 0.5f)
@@ -373,6 +373,10 @@ public class MatchCore : MonoBehaviour
         {
             if (ballInput.widgetImpactoPanel != null) ballInput.widgetImpactoPanel.SetActive(false);
             ballInput.ResetearEstadoInput();
+            ballInput.multiplicadorFuerza = 1f;
+            ballInput.multiplicadorPrecision = 1f;
+            ballInput.multiplicadorVelocidad = 1f;
+            ballInput.tipoGolpeo = TipoGolpeo.Tiro;
             ballInput.enabled = false;
             ballInput.gameObject.SetActive(false); 
         }
@@ -435,6 +439,16 @@ public class MatchCore : MonoBehaviour
         if (textoRitmo != null) textoRitmo.text = $"Ritmo: x{ritmo}";
     }
 
+    private void ActualizarEstaminaUI()
+    {
+        if (barraEsfuerzo != null) barraEsfuerzo.value = recursos.Estamina;
+        if (textoEstamina != null)
+        {
+            string aviso = recursos.ConFatiga ? " (fatiga)" : "";
+            textoEstamina.text = $"Estamina: {recursos.Estamina:0.#}%{aviso}";
+        }
+    }
+
     private void ActualizarReloj(float segundos)
     {
         segundosAcumulados += segundos * ritmo;
@@ -452,18 +466,16 @@ public class MatchCore : MonoBehaviour
         minutosDesdeOportunidad++;
         ActualizarMarcador();
 
-        if (!esfuerzoAgotado)
+        if (recursos.Estamina > 0f)
         {
-            esfuerzoActual -= costoActual;
-            if (esfuerzoActual <= 0)
+            recursos.Desgastar(costoActual);
+            if (recursos.Estamina <= 0f)
             {
-                esfuerzoActual = 0;
-                esfuerzoAgotado = true;
                 SetModoBajo();
                 if (botonNormal != null) botonNormal.interactable = false;
                 if (botonAlto != null) botonAlto.interactable = false;
             }
-            if (barraEsfuerzo != null) barraEsfuerzo.value = esfuerzoActual;
+            ActualizarEstaminaUI();
         }
 
         if (minutoActual == 45)
@@ -531,6 +543,11 @@ public class MatchCore : MonoBehaviour
         SetVisibilidadCronologia(false);
         EsconderElementosFisicos();
 
+        AtributosCancha atributos = recursos.AtributosEfectivos();
+        ballInput.multiplicadorFuerza = atributos.Fuerza;
+        ballInput.multiplicadorPrecision = atributos.Precision;
+        ballInput.multiplicadorVelocidad = atributos.Velocidad;
+
         if (formacionesVisuales != null) formacionesVisuales.MostrarFichas(false);
 
         if (tipoJugada == TipoJugada.Tiro)
@@ -589,7 +606,6 @@ public class MatchCore : MonoBehaviour
             ballInput.gameObject.SetActive(true);
             ballInput.modoDribbling = true;
             ballInput.transform.position = posBalon;
-            float velocidadJugador = ballInput.velocidadDribbling;
             TrailRenderer tr = ballInput.GetComponent<TrailRenderer>();
             if (tr != null) tr.enabled = false;
 
@@ -611,7 +627,7 @@ public class MatchCore : MonoBehaviour
                     aiDefensa.esArquero = false;
                     
                     // FUERZA BRUTA: La velocidad del defensa siempre será entre un 65% y un 85% de TU velocidad.
-                    aiDefensa.velocidadBase = velocidadJugador * Random.Range(0.65f, 0.85f);
+                    aiDefensa.velocidadBase = ballInput.velocidadDribbling * Random.Range(0.65f, 0.85f);
                 }
                 
                 defensoresClonados.Add(def);
@@ -635,7 +651,7 @@ public class MatchCore : MonoBehaviour
             ballInput.gameObject.SetActive(true);
             JugadaEspecial prefab = esPase ? prefabPase : prefabPelotaParada;
             jugadaEspecialActiva = Instantiate(prefab, anclaCanchaJugada.position, Quaternion.identity);
-            jugadaEspecialActiva.Preparar(ballInput);
+            jugadaEspecialActiva.Preparar(ballInput, atributos);
         }
 
         if (panelDecision != null) panelDecision.SetActive(true);
@@ -693,8 +709,10 @@ public class MatchCore : MonoBehaviour
 
     private void MostrarResultado(bool gano, string desempate = "")
     {
+        if (fase != Fase.Simulacion && fase != Fase.Desempate) return;
         fase = Fase.Resultado;
         ganoRonda = gano;
+        recursos.CompletarPartido(ronda);
         string mensaje;
         if (PuedeAvanzar)
             mensaje = $"Clasificaste: {rondas[ronda + 1]}";
@@ -704,7 +722,8 @@ public class MatchCore : MonoBehaviour
             mensaje = "Eliminado del torneo";
 
         string detalle = $"{rondas[ronda]}\n{nombreMiEquipo} {golesFavor} - {golesContra} {RivalActual}\n{desempate}{mensaje}";
-        gestorFasesUI.MostrarResultado(detalle, PuedeAvanzar ? "Siguiente partido" : "Volver al inicio");
+        gestorFasesUI.MostrarResultado(detalle, PuedeAvanzar ? "Siguiente partido" : "Volver al inicio",
+            recursos, PuedeAvanzar);
     }
 
     public void ContinuarDesdeResultado()
@@ -831,7 +850,7 @@ public class MatchCore : MonoBehaviour
     public void SetModoNormal() 
     { 
         ReproducirSonido(audioClickBoton);
-        if (esfuerzoAgotado) return; 
+        if (recursos.Estamina <= 0f) return;
         intervaloActual = 15; 
         costoActual = 0.4f; 
         ActualizarBotonesUI(botonNormal); 
@@ -840,7 +859,7 @@ public class MatchCore : MonoBehaviour
     public void SetModoAlto() 
     { 
         ReproducirSonido(audioClickBoton);
-        if (esfuerzoAgotado) return; 
+        if (recursos.Estamina <= 0f) return;
         intervaloActual = 10; 
         costoActual = 2.5f; 
         ActualizarBotonesUI(botonAlto); 

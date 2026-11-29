@@ -185,7 +185,7 @@ RectTransform:
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0.5, y: 0.5}
   m_AnchorMax: {x: 0.5, y: 0.5}
-  m_AnchoredPosition: {x: 0, y: -110}
+  m_AnchoredPosition: {x: 0, y: -226}
   m_SizeDelta: {x: 400, y: 72}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!114 &61543120
@@ -1542,7 +1542,7 @@ MonoBehaviour:
   ballInput: {fileID: 1368844830}
   defensorPrefab: {fileID: 1082709542}
   checkpointRegate: {fileID: 1616918098}
-  prefabPase: {fileID: 0}
+  prefabPase: {fileID: 5996812227954590560, guid: 5e9b274022908d647afb97943615f110, type: 3}
   prefabPelotaParada: {fileID: 0}
   anclaCanchaCronologia: {fileID: 10925973}
   anclaCanchaJugada: {fileID: 546175347}
@@ -1556,6 +1556,7 @@ MonoBehaviour:
   rivalFinal: BRASIL
   tandaPenales: {fileID: 0}
   barraEsfuerzo: {fileID: 1539262859}
+  textoEstamina: {fileID: 785225609}
   botonBajo: {fileID: 1616165004}
   botonNormal: {fileID: 2114259583}
   botonAlto: {fileID: 1362736564}
@@ -2802,7 +2803,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_text: Esfuerzo
+  m_text: 'Estamina: 100%'
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: 8f586378b4e144a9851e7b34d9b748ee, type: 2}
   m_sharedMaterial: {fileID: 2180264, guid: 8f586378b4e144a9851e7b34d9b748ee, type: 2}
@@ -4094,6 +4095,7 @@ MonoBehaviour:
   textoResultado: {fileID: 1092380878}
   textoBotonResultado: {fileID: 61543120}
   partido: {fileID: 508894738}
+  prefabAtributos: {fileID: 2260892003596296552, guid: 3e76bf24fd77a4ebda6d2d73dfc0964d, type: 3}
 --- !u!1 &964841173
 GameObject:
   m_ObjectHideFlags: 0
