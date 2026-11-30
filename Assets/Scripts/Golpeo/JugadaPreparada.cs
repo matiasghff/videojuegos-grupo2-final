@@ -20,6 +20,8 @@ public class JugadaPreparada : JugadaEspecial
     public TipoGolpeo tipo = TipoGolpeo.Tiro;
     [Tooltip("Texto que puede mostrar el partido al empezar (ej: ¡TIRO LIBRE!).")]
     public string titulo = "¡TIRO AL ARCO!";
+    [SerializeField] private LlegadaBalon llegada;
+    [SerializeField] private Vector2 desplazamientoEntrada = new Vector2(0f, -0.8f);
 
     [Header("Piezas (arrastrar los hijos del prefab)")]
     [Tooltip("Uno o más puntos de inicio del balón. Si hay varios, se elige uno al azar.")]
@@ -53,6 +55,8 @@ public class JugadaPreparada : JugadaEspecial
 
         pelota.gameObject.SetActive(true);
         pelota.modoDribbling = false;
+        pelota.Llegada = llegada;
+        pelota.DesplazamientoEntrada = desplazamientoEntrada;
         pelota.tipoGolpeo = tipo;
         pelota.transform.position = inicio;
 
@@ -63,9 +67,6 @@ public class JugadaPreparada : JugadaEspecial
             rb.linearVelocity = Vector2.zero;
             rb.angularVelocity = 0f;
         }
-
-        BallPhysics fisica = pelota.GetComponent<BallPhysics>();
-        if (fisica != null) fisica.ResetearVuelo();
 
         pelota.ResetearEstadoInput();
 

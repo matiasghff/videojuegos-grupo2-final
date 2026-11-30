@@ -5,11 +5,13 @@
 //   TiroLibre -> éxito = gol (con barrera delante)
 //   Corner    -> éxito = el compañero recibe el centro, o gol olímpico
 //   Penal     -> éxito = gol (lo reutiliza la tanda de penales, #7)
+//   Ataque    -> éxito = un gol o un pase recibido cerca del área
 public enum TipoGolpeo
 {
     Tiro,
     Pase,
     TiroLibre,
     Corner,
-    Penal
+    Penal,
+    Ataque
 }

@@ -1456,6 +1456,10 @@ PrefabInstance:
       propertyPath: m_LinearDamping
       value: 1.5
       objectReference: {fileID: 0}
+    - target: {fileID: 6322967363693264758, guid: 98e71b17960980340ae8cfa157747054, type: 3}
+      propertyPath: m_CollisionDetection
+      value: 1
+      objectReference: {fileID: 0}
     - target: {fileID: 7371847971508054264, guid: 98e71b17960980340ae8cfa157747054, type: 3}
       propertyPath: m_LocalScale.x
       value: 0.3
@@ -1535,11 +1539,6 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 194ae59e15ac0434d88500d05cc6ede8, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::BallPhysics
-  power: 4.2
-  maxDrag: 3.2
-  alturaActual: 0
-  velocidadVertical: 0
-  efectoActual: 0
 --- !u!114 &821496319
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -1558,7 +1557,6 @@ MonoBehaviour:
   potenciaMultiplicador: 6
   fuerzaMaxima: 12
   velocidadDribbling: 3
-  desvioMaximoGrados: 18
   perdidaFuerzaMaxima: 0.25
   multiplicadorFuerza: 1
   multiplicadorPrecision: 1
@@ -2894,11 +2892,11 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 5285434569269409063, guid: 4bdbc87b5e31cc544b1be6b6dc10fde5, type: 3}
       propertyPath: m_SizeDelta.x
-      value: 300
+      value: 680
       objectReference: {fileID: 0}
     - target: {fileID: 5285434569269409063, guid: 4bdbc87b5e31cc544b1be6b6dc10fde5, type: 3}
       propertyPath: m_SizeDelta.y
-      value: 300
+      value: 330
       objectReference: {fileID: 0}
     - target: {fileID: 5285434569269409063, guid: 4bdbc87b5e31cc544b1be6b6dc10fde5, type: 3}
       propertyPath: m_LocalPosition.x

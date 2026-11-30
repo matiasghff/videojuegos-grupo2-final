@@ -7,13 +7,14 @@ using UnityEngine;
 //
 //  ¿Está activado? (el jugador empezó a apuntar o la jugada lo activó)
 //    No -> Esperar
-//    Sí -> ¿El balón viene hacia mí?
+//    Sí -> Antes del golpe: ajuste corto de posición hasta iniciar el arrastre.
+//          Después del golpe: ¿El balón viene hacia mí?
 //            Sí -> Recibir (Arrival al punto donde pasa el balón)
 //            No -> ¿Tengo un rival a menos de radioMarca?
 //                    Sí -> Desmarcarse (Flee del rival, rodeando obstáculos con A*)
 //                    No -> Esperar (ya está libre)
 //
-// Contrato: targetBall y speed se mantienen. Al tocar el balón emite
+// Contrato: targetBall y speed se mantienen. Si puede controlar el balón, emite
 // EventManager.TriggerPaseExitoso() una sola vez.
 // =====================================================================
 
@@ -35,8 +36,10 @@ public class TeammateAI : MonoBehaviour
     [Tooltip("Coseno mínimo entre la velocidad del balón y la dirección hacia el receptor (0.9 ≈ 25°).")]
     public float precisionPase = 0.9f;
     public float velocidadMinimaPase = 0.8f;
+    [SerializeField, Min(0f)] private float velocidadMaximaControl = 5.2f;
 
     [Header("Desmarque")]
+    [SerializeField] private Vector2 ajustePrevio;
     public float distanciaDesmarque = 1.2f;
     [Tooltip("Radio máximo que se aleja de su posición inicial.")]
     public float radioZona = 1.8f;
@@ -51,6 +54,7 @@ public class TeammateAI : MonoBehaviour
 
     private Rigidbody2D rb;
     private Rigidbody2D pelotaRb;
+    private BallInput entrada;
     private SpriteRenderer sprite;
     private Color colorOriginal;
     private bool canMove = false;
@@ -118,7 +122,7 @@ public class TeammateAI : MonoBehaviour
     // Se mantiene el nombre original (lo llama el evento OnPlayerStartedAiming)
     private void StartMoving()
     {
-        Activar();
+        if (!canMove) Activar();
     }
 
     // Activa al receptor desde la jugada de pase (o la escena de prueba)
@@ -139,7 +143,20 @@ public class TeammateAI : MonoBehaviour
     {
         float dt = Time.fixedDeltaTime;
         if (targetBall == null) BuscarPelota();
-        if (targetBall == null || arbol == null) return;
+        if (targetBall == null || entrada == null || arbol == null) return;
+
+        if (!entrada.jugadaIniciada || !entrada.isActiveAndEnabled)
+        {
+            bool ajusta = canMove && entrada.PermiteAjusteAntesDelGolpe && ajustePrevio != Vector2.zero;
+            AccionActual = ajusta ? Desmarcarse : Esperar;
+            if (ajusta)
+            {
+                ultimoObjetivo = posicionInicial + ajustePrevio;
+                rb.MovePosition(rb.position + Steering.Arrival(rb.position, ultimoObjetivo, speed, radioLlegada) * dt);
+            }
+            else rb.linearVelocity = Vector2.zero;
+            return;
+        }
 
         Percibir();
 
@@ -193,7 +210,8 @@ public class TeammateAI : MonoBehaviour
                 Vector2 posBalon = targetBall.position;
                 Vector2 dir = pelotaRb.linearVelocity.normalized;
                 float t = Mathf.Max(0f, Vector2.Dot(pos - posBalon, dir));
-                ultimoObjetivo = posBalon + dir * t;
+                Vector2 puntoRecepcion = posBalon + dir * t;
+                ultimoObjetivo = posicionInicial + Vector2.ClampMagnitude(puntoRecepcion - posicionInicial, radioZona);
                 return Steering.Arrival(pos, ultimoObjetivo, speed, radioLlegada);
             }
 
@@ -246,21 +264,28 @@ public class TeammateAI : MonoBehaviour
             GameObject ball = GameObject.FindGameObjectWithTag("Pelota");
             if (ball != null) targetBall = ball.transform;
         }
-        if (targetBall != null) pelotaRb = targetBall.GetComponent<Rigidbody2D>();
+        if (targetBall != null)
+        {
+            pelotaRb = targetBall.GetComponent<Rigidbody2D>();
+            entrada = targetBall.GetComponent<BallInput>();
+        }
     }
 
-    private void OnTriggerEnter2D(Collider2D collision)
+    private void OnTriggerEnter2D(Collider2D collision) => IntentarRecepcion(collision);
+
+    private void OnTriggerStay2D(Collider2D collision) => IntentarRecepcion(collision);
+
+    private void IntentarRecepcion(Collider2D collision)
     {
-        if (!canMove) return;
-        if (!collision.gameObject.CompareTag("Pelota") && collision.gameObject.name != "Pelota") return;
+        if (!canMove || collision.transform != targetBall || entrada == null ||
+            !entrada.isActiveAndEnabled || !entrada.jugadaIniciada ||
+            entrada.tipoGolpeo is not (TipoGolpeo.Pase or TipoGolpeo.Corner or TipoGolpeo.Ataque)) return;
+        if (collision.TryGetComponent(out BallPhysics fisica) && fisica.EstaElevadaSobreDefensor()) return;
+        if (pelotaRb.linearVelocity.sqrMagnitude > velocidadMaximaControl * velocidadMaximaControl) return;
 
         canMove = false;
-        Rigidbody2D ballRb = collision.GetComponent<Rigidbody2D>();
-        if (ballRb != null)
-        {
-            ballRb.linearVelocity = Vector2.zero;
-            ballRb.angularVelocity = 0f;
-        }
+        pelotaRb.linearVelocity = Vector2.zero;
+        pelotaRb.angularVelocity = 0f;
 
         EventManager.TriggerPaseExitoso();
     }

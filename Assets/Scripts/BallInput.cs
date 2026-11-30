@@ -1,17 +1,10 @@
 using UnityEngine;
+using UnityEngine.EventSystems;
 
-// =====================================================================
-// ENTRADA DEL BALÓN (Issue #5)
-// Golpeo en dos pasos (Update Method / entrada en Update, física en FixedUpdate):
-//   1. Arrastrar y soltar: define dirección y potencia (resortera).
-//   2. Clic de precisión en el selector (ImpactSelectorWidget) dentro de un tiempo límite:
-//      mientras más cerca del centro, mejor "calidad" (menos desvío y menos pérdida de fuerza).
-//      Si se acaba el tiempo, la jugada se pierde (un solo evento de fallo).
-// Regate: WASD / flechas.
-// Los atributos del jugador (#3) entran por multiplicadorFuerza / Precision / Velocidad.
-// Los campos de la Beta se mantienen con el mismo nombre para no romper SampleScene.
-// =====================================================================
+public enum LlegadaBalon { Quieto, Rodando, Rebotando }
 
+[RequireComponent(typeof(Rigidbody2D), typeof(CircleCollider2D), typeof(BallPhysics))]
+[RequireComponent(typeof(VistaBalon))]
 public class BallInput : MonoBehaviour
 {
     [Header("UI y Flujo")]
@@ -19,6 +12,9 @@ public class BallInput : MonoBehaviour
 
     [Header("Modo de Juego")]
     public bool modoDribbling = false;
+    public LlegadaBalon Llegada { get; set; }
+    public Vector2 DesplazamientoEntrada { get; set; }
+    public bool BalonEntrando => ballPhysics.Entrando;
     [Tooltip("Lo asigna la jugada (JugadaPreparada) o el partido. Define qué cuenta como éxito.")]
     public TipoGolpeo tipoGolpeo = TipoGolpeo.Tiro;
 
@@ -30,8 +26,6 @@ public class BallInput : MonoBehaviour
     public float velocidadDribbling = 5f;
 
     [Header("Precisión del golpeo")]
-    [Tooltip("Desvío máximo del ángulo (grados) con el peor clic posible.")]
-    public float desvioMaximoGrados = 18f;
     [Tooltip("Fracción de fuerza que se pierde con el peor clic (0.25 = 25%).")]
     [Range(0f, 0.9f)] public float perdidaFuerzaMaxima = 0.25f;
 
@@ -51,25 +45,32 @@ public class BallInput : MonoBehaviour
     // avisa cuando se patea (sonido, animaciones)
     public static event System.Action AlPatear;
 
-    // Última calidad del clic (0 a 1) y desvío aplicado: útil para feedback y pruebas
     public float UltimaCalidad { get; private set; } = 1f;
-    public float UltimoDesvioGrados { get; private set; } = 0f;
+    public Vector2 UltimoImpacto { get; private set; }
     public bool EsperandoPrecision => esperandoImpacto;
     public bool EstaApuntando => estaArrastrando;
+    public bool PermiteAjusteAntesDelGolpe => isActiveAndEnabled && !modoDribbling &&
+        !jugadaIniciada && !estaArrastrando && !esperandoImpacto && !yaPateo;
     public Vector2 FuerzaApuntada { get; private set; }
 
     private Rigidbody2D rb;
     private BallPhysics ballPhysics;
+    private VistaBalon vistaBalon;
+    private CircleCollider2D circulo;
     private Vector2 posInicialMouse;
+    private int dedo = -1;
     private bool estaArrastrando = false;
     private Vector2 fuerzaPendiente;
     private bool esperandoImpacto = false;
     private bool yaPateo = false;
+    private Vector2 movimientoRegate;
 
     void Awake()
     {
         rb = GetComponent<Rigidbody2D>();
         ballPhysics = GetComponent<BallPhysics>();
+        vistaBalon = GetComponent<VistaBalon>();
+        circulo = GetComponent<CircleCollider2D>();
     }
 
     void Start()
@@ -81,13 +82,19 @@ public class BallInput : MonoBehaviour
     public void ResetearEstadoInput()
     {
         estaArrastrando = false;
+        dedo = -1;
         esperandoImpacto = false;
         yaPateo = false;
+        movimientoRegate = Vector2.zero;
         FuerzaApuntada = Vector2.zero;
+        UltimoImpacto = Vector2.zero;
+        UltimaCalidad = 1f;
         jugadaIniciada = false; // ESTO CONGELA A LOS DEFENSAS
 
         if (flechaVisual != null) flechaVisual.SetActive(false);
         if (widgetImpactoPanel != null) widgetImpactoPanel.SetActive(false);
+        if (TryGetComponent(out TrailRenderer estela)) estela.Clear();
+        if (ballPhysics != null) ballPhysics.ResetearVuelo();
         if (rb == null) rb = GetComponent<Rigidbody2D>();
         if (rb != null)
         {
@@ -96,105 +103,151 @@ public class BallInput : MonoBehaviour
         }
     }
 
+    public void IniciarLlegada()
+    {
+        if (Llegada == LlegadaBalon.Quieto || DesplazamientoEntrada == Vector2.zero) return;
+        ballPhysics.IniciarLlegada(Llegada, DesplazamientoEntrada);
+        if (TryGetComponent(out TrailRenderer estela)) estela.Clear();
+    }
+
     void Update()
     {
+        if (BalonEntrando) return;
         if (modoDribbling) ProcesarMovimientoWASD();
         else ProcesarMecanicaResortera();
     }
 
     private void ProcesarMovimientoWASD()
     {
-        float moveX = Input.GetAxisRaw("Horizontal");
-        float moveY = Input.GetAxisRaw("Vertical");
+        movimientoRegate = new Vector2(Input.GetAxisRaw("Horizontal"), Input.GetAxisRaw("Vertical")).normalized;
+        if (movimientoRegate != Vector2.zero) jugadaIniciada = true;
+    }
 
-        if (moveX != 0 || moveY != 0) jugadaIniciada = true;
+    void FixedUpdate()
+    {
+        if (modoDribbling)
+            rb.linearVelocity = movimientoRegate * velocidadDribbling * multiplicadorVelocidad;
+    }
 
-        rb.linearVelocity = new Vector2(moveX, moveY).normalized * velocidadDribbling * multiplicadorVelocidad;
+    public static bool LeerToqueNuevo(out Vector2 posicion, out int id)
+    {
+        for (int i = 0; i < Input.touchCount; i++)
+        {
+            Touch toque = Input.GetTouch(i);
+            if (toque.phase != TouchPhase.Began) continue;
+            posicion = toque.position;
+            id = toque.fingerId;
+            return true;
+        }
+
+        id = -1;
+        posicion = Input.mousePosition;
+        return Input.touchCount == 0 && Input.GetMouseButtonDown(0);
+    }
+
+    private bool LeerArrastre(out Vector2 posicion, out bool solto)
+    {
+        if (dedo == -1)
+        {
+            posicion = Input.mousePosition;
+            solto = Input.GetMouseButtonUp(0);
+            return solto || Input.GetMouseButton(0);
+        }
+
+        for (int i = 0; i < Input.touchCount; i++)
+        {
+            Touch toque = Input.GetTouch(i);
+            if (toque.fingerId != dedo) continue;
+            posicion = toque.position;
+            solto = toque.phase == TouchPhase.Ended;
+            return toque.phase != TouchPhase.Canceled;
+        }
+
+        posicion = default;
+        solto = false;
+        return false;
     }
 
     private void ProcesarMecanicaResortera()
     {
         if (esperandoImpacto || yaPateo) return;
+        Camera camara = Camera.main;
+        if (camara == null) return;
 
-        if (Input.GetMouseButtonDown(0))
+        if (!estaArrastrando)
         {
-            posInicialMouse = Camera.main.ScreenToWorldPoint(Input.mousePosition);
+            if (!vistaBalon.isActiveAndEnabled) return;
+            if (!LeerToqueNuevo(out Vector2 inicio, out int id)) return;
+            if (EventSystem.current != null && EventSystem.current.IsPointerOverGameObject(id)) return;
+            posInicialMouse = camara.ScreenToWorldPoint(inicio);
+            float radio = circulo.bounds.extents.x;
+            if ((posInicialMouse - vistaBalon.CentroBalonVisible).sqrMagnitude > radio * radio) return;
+            dedo = id;
             estaArrastrando = true;
             if (flechaVisual != null) flechaVisual.SetActive(true);
-            EventManager.TriggerPlayerStartedAiming(); // el receptor empieza a moverse
+            EventManager.TriggerPlayerStartedAiming();
         }
 
-        if (Input.GetMouseButton(0) && estaArrastrando)
+        if (!LeerArrastre(out Vector2 puntero, out bool solto))
         {
-            Vector2 posActualMouse = Camera.main.ScreenToWorldPoint(Input.mousePosition);
-            Vector2 direccionVector = posInicialMouse - posActualMouse;
-            FuerzaApuntada = Vector2.ClampMagnitude(direccionVector * potenciaMultiplicador, fuerzaMaxima);
-
-            if (flechaVisual != null)
-            {
-                float angulo = Mathf.Atan2(direccionVector.y, direccionVector.x) * Mathf.Rad2Deg;
-                flechaVisual.transform.rotation = Quaternion.Euler(0, 0, angulo - 90f);
-
-                float distancia = Mathf.Clamp(direccionVector.magnitude, 0f, fuerzaMaxima / potenciaMultiplicador);
-                flechaVisual.transform.localScale = new Vector3(grosorFlecha, distancia * multiplicadorLargoFlecha, 1f);
-            }
+            TerminarArrastre();
+            return;
         }
 
-        if (Input.GetMouseButtonUp(0) && estaArrastrando)
+        Vector2 direccion = posInicialMouse - (Vector2)camara.ScreenToWorldPoint(puntero);
+        FuerzaApuntada = Vector2.ClampMagnitude(direccion * potenciaMultiplicador, fuerzaMaxima);
+        if (flechaVisual != null && FuerzaApuntada.sqrMagnitude > 0f)
         {
-            estaArrastrando = false;
-            FuerzaApuntada = Vector2.zero;
-            if (flechaVisual != null) flechaVisual.SetActive(false);
-
-            Vector2 posFinalMouse = Camera.main.ScreenToWorldPoint(Input.mousePosition);
-            fuerzaPendiente = Vector2.ClampMagnitude((posInicialMouse - posFinalMouse) * potenciaMultiplicador, fuerzaMaxima);
-
-            if (fuerzaPendiente.magnitude < 0.05f) return; // clic sin arrastrar: no cuenta
-
-            if (widgetImpactoPanel != null)
-            {
-                esperandoImpacto = true;
-                widgetImpactoPanel.SetActive(true); // el selector controla el tiempo límite
-            }
-            else
-            {
-                EjecutarDisparo(1f);
-            }
+            float angulo = Mathf.Atan2(direccion.y, direccion.x) * Mathf.Rad2Deg;
+            flechaVisual.transform.rotation = Quaternion.Euler(0, 0, angulo - 90f);
+            flechaVisual.transform.localScale = new Vector3(
+                grosorFlecha, FuerzaApuntada.magnitude / potenciaMultiplicador * multiplicadorLargoFlecha, 1f);
         }
+
+        if (!solto) return;
+        Vector2 fuerza = FuerzaApuntada;
+        TerminarArrastre();
+        if (fuerza.sqrMagnitude >= 0.0025f) AbrirSelector(fuerza);
     }
 
-    // Compatibilidad con la Beta: disparo perfecto
-    public void EjecutarDisparo()
+    private void AbrirSelector(Vector2 fuerza)
     {
-        EjecutarDisparo(1f);
+        fuerzaPendiente = fuerza;
+        esperandoImpacto = true;
+        if (widgetImpactoPanel == null)
+        {
+            Debug.LogError("Falta asignar el selector de golpeo al balón.", this);
+            FallarGolpeo();
+            return;
+        }
+        widgetImpactoPanel.SetActive(true);
     }
 
-    // calidad: 1 = clic al centro, 0 = clic en el borde
-    public void EjecutarDisparo(float calidad)
+    private void TerminarArrastre()
     {
-        if (yaPateo) return;
+        estaArrastrando = false;
+        dedo = -1;
+        FuerzaApuntada = Vector2.zero;
+        if (flechaVisual != null) flechaVisual.SetActive(false);
+    }
+
+    public void EjecutarDisparo(Vector2 impacto, float calidad)
+    {
+        if (!esperandoImpacto || yaPateo) return;
         yaPateo = true;
         esperandoImpacto = false;
-        jugadaIniciada = true; // al patear, se activa la IA del arquero y defensas
+        jugadaIniciada = true;
 
+        UltimoImpacto = Vector2.ClampMagnitude(impacto, 1f);
         UltimaCalidad = Mathf.Clamp01(calidad);
-
-        // Error del golpeo: depende del clic y del atributo de precisión
-        float error = (1f - UltimaCalidad) / Mathf.Max(0.1f, multiplicadorPrecision);
-        error = Mathf.Clamp01(error);
-
-        UltimoDesvioGrados = Random.Range(-1f, 1f) * desvioMaximoGrados * error;
-        Vector2 impulso = Quaternion.Euler(0f, 0f, UltimoDesvioGrados) * fuerzaPendiente;
-        impulso *= (1f - perdidaFuerzaMaxima * error) * multiplicadorFuerza;
-
-        if (ballPhysics != null) ballPhysics.IniciarVuelo(impulso); // aplica también elevación y comba
-        else rb.AddForce(impulso, ForceMode2D.Impulse);
+        float error = Mathf.Clamp01((1f - UltimaCalidad) / Mathf.Max(0.1f, multiplicadorPrecision));
+        Vector2 impulso = fuerzaPendiente * ((1f - perdidaFuerzaMaxima * error) * multiplicadorFuerza);
+        ballPhysics.IniciarVuelo(impulso, -UltimoImpacto.y, -UltimoImpacto.x, tipoGolpeo);
 
         AlPatear?.Invoke();
     }
 
-    // La llama el selector cuando se acaba el tiempo del clic de precisión
-    public void FallarPorTiempo()
+    public void FallarGolpeo()
     {
         if (!esperandoImpacto || yaPateo) return;
         esperandoImpacto = false;

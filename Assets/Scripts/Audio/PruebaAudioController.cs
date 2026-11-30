@@ -20,7 +20,7 @@ public class PruebaAudioController : MonoBehaviour
 
         if (texto != null)
         {
-            int cantidad = FindObjectsByType<AudioJuego>(FindObjectsSortMode.None).Length;
+            int cantidad = FindObjectsByType<AudioJuego>().Length;
             float tiempo = AudioJuego.Instancia != null && AudioJuego.Instancia.fuenteMusica != null
                 ? AudioJuego.Instancia.fuenteMusica.time : 0f;
             texto.text =

@@ -25,6 +25,7 @@ public class DefenderAI : MonoBehaviour
     public const string CubrirAngulo = "Cubrir ángulo";
     public const string LeerTiro = "Leer tiro";
     public const string AtajarTiro = "Atajar tiro";
+    public const string SalirAlCentro = "Salir al centro";
 
     // Registro de agentes (lo usan la percepción y el proveedor de obstáculos)
     public static readonly List<DefenderAI> Todos = new List<DefenderAI>();    // activos en escena (con o sin IA)
@@ -42,8 +43,10 @@ public class DefenderAI : MonoBehaviour
     public float radioLlegada = 0.4f;
     public float radioSeparacion = 0.6f;
     public float pesoSeparacion = 0.6f;
+    [SerializeField] private Vector2 ajustePrevio;
+    [SerializeField, Min(0f)] private float reaccionAPase = 0.18f;
 
-    [Header("Arquero (se mueve solo en su línea: no necesita A*)")]
+    [Header("Arquero")]
     public float centroArcoX = 0f;
     public float mitadAnchoArco = 1.0f;
     [Tooltip("Segundos que tarda en reaccionar a un tiro (respuesta no instantánea).")]
@@ -54,6 +57,7 @@ public class DefenderAI : MonoBehaviour
     [Range(0f, 1f)] public float factorCierreAngulo = 0.6f;
     [Tooltip("Velocidad en Y a partir de la cual el balón se considera un tiro al arco.")]
     public float umbralTiro = 1.0f;
+    [SerializeField, Min(0f)] private float salidaEnCentros = 0.85f;
 
     [Header("Barrera (IA apagada)")]
     [Tooltip("Si está apagado (barrera) y el balón raso lo toca, la jugada se pierde. Un globo lo supera.")]
@@ -69,11 +73,10 @@ public class DefenderAI : MonoBehaviour
     private Transform pelota;
     private Rigidbody2D pelotaRb;
     private BallInput ballInput;
-    private BallPhysics ballPhysics;
+    private bool registroIntercepcion;
     private Rigidbody2D rb;
     private SpriteRenderer sprite;
     private Color colorOriginal;
-    private float tiempoActivo = 0f;
     private float radioCuerpo = 0.15f;
 
     private NodoArbol arbolDefensor;
@@ -81,11 +84,14 @@ public class DefenderAI : MonoBehaviour
     private NavegacionIA navegacion;
 
     // ---- Percepción (se recalcula cada paso de física) ----
-    private bool jugadaIniciada;
     private float distanciaBalon;
     private bool soyElMasCercano;
     private bool balonHaciaArco;
     private float tiempoViendoTiro;
+    private float tiempoDesdeGolpe;
+    private Vector2 posicionInicial;
+    private Vector2 puntoCentro;
+    private bool centroDisputable;
 
     private readonly List<Vector2> vecinos = new List<Vector2>();
     private readonly List<ObstaculoCircular> obstaculos = new List<ObstaculoCircular>();
@@ -111,8 +117,9 @@ public class DefenderAI : MonoBehaviour
 
     void OnEnable()
     {
-        tiempoActivo = 0f;
+        registroIntercepcion = false;
         tiempoViendoTiro = 0f;
+        tiempoDesdeGolpe = 0f;
         if (sprite != null && colorearSegunAccion) sprite.color = colorOriginal;
         if (!ConIA.Contains(this)) ConIA.Add(this);
         if (navegacion != null) navegacion.Reiniciar();
@@ -127,6 +134,7 @@ public class DefenderAI : MonoBehaviour
 
     void Start()
     {
+        posicionInicial = rb.position;
         BuscarPelota();
         navegacion = GetComponent<NavegacionIA>();   // componente agregado en el Inspector
         if (navegacion != null) navegacion.Inicializar(radioCuerpo, ObtenerObstaculos);
@@ -139,14 +147,9 @@ public class DefenderAI : MonoBehaviour
     private void ConstruirArboles()
     {
         // ----- Defensor de campo -----
-        //  ¿Jugada iniciada?
-        //    No  -> Esperar
-        //    Sí  -> ¿Balón a menos de radioPresion?
-        //             Sí -> Presionar (directo al balón)
-        //             No -> ¿Soy el defensor más cercano?
-        //                     Sí -> Perseguir (con navegación/A*)
-        //                     No -> Cubrir (marcar la zona delante del balón)
-        NodoAccion esperar = new NodoAccion(Esperar);
+        //  ¿Balón a menos de radioPresion?
+        //    Sí -> Presionar
+        //    No -> Perseguir si soy el más cercano; si no, cubrir la zona.
         NodoAccion presionar = new NodoAccion(Presionar);
         NodoAccion perseguir = new NodoAccion(Perseguir);
         NodoAccion cubrir = new NodoAccion(Cubrir);
@@ -159,21 +162,12 @@ public class DefenderAI : MonoBehaviour
         balonCerca.nodoSi = presionar;
         balonCerca.nodoNo = masCercano;
 
-        DecisionBool iniciada = new DecisionBool("¿Jugada iniciada?", () => jugadaIniciada);
-        iniciada.nodoSi = balonCerca;
-        iniciada.nodoNo = esperar;
-
-        arbolDefensor = iniciada;
+        arbolDefensor = balonCerca;
 
         // ----- Arquero -----
-        //  ¿Jugada iniciada?
-        //    No -> Esperar
-        //    Sí -> ¿El balón va hacia el arco?
-        //            No -> Cubrir ángulo
-        //            Sí -> ¿Ya pasó el tiempo de reacción?
-        //                    No -> Leer tiro (se queda quieto)
-        //                    Sí -> Atajar tiro (va al punto donde el balón cruza su línea)
-        NodoAccion esperarArq = new NodoAccion(Esperar);
+        //  ¿Hay un centro a su alcance?
+        //    Sí -> Salir al centro
+        //    No -> Cubrir ángulo o leer el tiro antes de intentar atajarlo.
         NodoAccion cubrirAngulo = new NodoAccion(CubrirAngulo);
         NodoAccion leerTiro = new NodoAccion(LeerTiro);
         NodoAccion atajar = new NodoAccion(AtajarTiro);
@@ -186,20 +180,43 @@ public class DefenderAI : MonoBehaviour
         haciaArco.nodoSi = reaccion;
         haciaArco.nodoNo = cubrirAngulo;
 
-        DecisionBool iniciadaArq = new DecisionBool("¿Jugada iniciada?", () => jugadaIniciada);
-        iniciadaArq.nodoSi = haciaArco;
-        iniciadaArq.nodoNo = esperarArq;
+        DecisionBool centro = new DecisionBool("¿Puedo salir al centro?", () => centroDisputable);
+        centro.nodoSi = new NodoAccion(SalirAlCentro);
+        centro.nodoNo = haciaArco;
 
-        arbolArquero = iniciadaArq;
+        arbolArquero = centro;
     }
 
     void FixedUpdate()
     {
         float dt = Time.fixedDeltaTime;
-        tiempoActivo += dt;
 
         if (pelota == null) BuscarPelota();
         if (pelota == null || ballInput == null) return;
+
+        if (!ballInput.jugadaIniciada || !ballInput.isActiveAndEnabled)
+        {
+            tiempoDesdeGolpe = 0f;
+            tiempoViendoTiro = 0f;
+            bool ajusta = ballInput.PermiteAjusteAntesDelGolpe && ajustePrevio != Vector2.zero;
+            AccionActual = ajusta ? Cubrir : Esperar;
+            if (ajusta)
+            {
+                ultimoObjetivo = posicionInicial + ajustePrevio;
+                rb.MovePosition(rb.position + Steering.Arrival(rb.position, ultimoObjetivo, velocidadBase, radioLlegada) * dt);
+            }
+            else rb.linearVelocity = Vector2.zero;
+            return;
+        }
+
+        tiempoDesdeGolpe += dt;
+        if ((!esArquero && EsPaseOCentro && tiempoDesdeGolpe < reaccionAPase) ||
+            (esArquero && ballInput.tipoGolpeo == TipoGolpeo.Corner && tiempoDesdeGolpe < tiempoReaccion))
+        {
+            AccionActual = Esperar;
+            rb.linearVelocity = Vector2.zero;
+            return;
+        }
 
         // 1. Percepción
         Percibir(dt);
@@ -214,7 +231,7 @@ public class DefenderAI : MonoBehaviour
         Vector2 nuevaPos = rb.position + velocidad * dt;
         if (esArquero)
         {
-            nuevaPos.y = rb.position.y; // el arquero no sale de su línea
+            nuevaPos.y = Mathf.Clamp(nuevaPos.y, posicionInicial.y - salidaEnCentros, posicionInicial.y);
             nuevaPos.x = Mathf.Clamp(nuevaPos.x, centroArcoX - mitadAnchoArco, centroArcoX + mitadAnchoArco);
         }
         rb.MovePosition(nuevaPos);
@@ -232,8 +249,11 @@ public class DefenderAI : MonoBehaviour
         Vector2 posBalon = pelota.position;
         Vector2 velBalon = pelotaRb != null ? pelotaRb.linearVelocity : Vector2.zero;
 
-        jugadaIniciada = ballInput.jugadaIniciada;
         distanciaBalon = Vector2.Distance(pos, posBalon);
+        puntoCentro = posBalon + velBalon * 0.16f;
+        centroDisputable = esArquero && ballInput.tipoGolpeo == TipoGolpeo.Corner && velBalon.sqrMagnitude > 0.16f
+            && Mathf.Abs(puntoCentro.x - centroArcoX) <= mitadAnchoArco + 0.25f
+            && puntoCentro.y >= posicionInicial.y - salidaEnCentros - 0.22f && puntoCentro.y <= posicionInicial.y + 0.2f;
 
         // ¿Soy el defensor de campo (con IA) más cercano al balón?
         soyElMasCercano = true;
@@ -289,7 +309,9 @@ public class DefenderAI : MonoBehaviour
             case Cubrir:
             {
                 // Marca zonal: se para delante del balón, entre el balón y lo que defiende (+Y)
-                Vector2 zona = posBalon + Vector2.up * distanciaCobertura;
+                Vector2 zona = EsPaseOCentro
+                    ? posicionInicial + Vector2.ClampMagnitude(posBalon - posicionInicial, distanciaCobertura)
+                    : posBalon + Vector2.up * distanciaCobertura;
                 ultimoObjetivo = zona;
                 Vector2 punto = PuntoDeRuta(pos, zona, dt, out bool tramoFinal);
                 deseada = tramoFinal
@@ -314,7 +336,7 @@ public class DefenderAI : MonoBehaviour
     }
 
     // ------------------------------------------------------------------
-    // 3-4. VELOCIDAD - Arquero (limitado a una línea: no se usa A*)
+    // 3-4. VELOCIDAD - Arquero (sin A*)
     // ------------------------------------------------------------------
     private Vector2 VelocidadArquero(string accion)
     {
@@ -325,6 +347,12 @@ public class DefenderAI : MonoBehaviour
 
         switch (accion)
         {
+            case SalirAlCentro:
+                ultimoObjetivo = new Vector2(
+                    Mathf.Clamp(puntoCentro.x, centroArcoX - mitadAnchoArco, centroArcoX + mitadAnchoArco),
+                    Mathf.Clamp(puntoCentro.y, posicionInicial.y - salidaEnCentros, posicionInicial.y));
+                return Steering.Arrival(pos, ultimoObjetivo, velocidadBase * multiplicadorReaccion, radioLlegada);
+
             case CubrirAngulo:
                 objetivoX = centroArcoX + (posBalon.x - centroArcoX) * factorCierreAngulo;
                 break;
@@ -349,11 +377,11 @@ public class DefenderAI : MonoBehaviour
         }
 
         objetivoX = Mathf.Clamp(objetivoX, centroArcoX - mitadAnchoArco, centroArcoX + mitadAnchoArco);
-        ultimoObjetivo = new Vector2(objetivoX, pos.y);
-        Vector2 v = Steering.Arrival(pos, ultimoObjetivo, velocidad, radioLlegada);
-        v.y = 0f;
-        return v;
+        ultimoObjetivo = new Vector2(objetivoX, posicionInicial.y);
+        return Steering.Arrival(pos, ultimoObjetivo, velocidad, radioLlegada);
     }
+
+    private bool EsPaseOCentro => ballInput.tipoGolpeo is TipoGolpeo.Pase or TipoGolpeo.Corner or TipoGolpeo.Ataque;
 
     // Navegación: si hay componente NavegacionIA lo usa (directo o A*); si no, va directo
     private Vector2 PuntoDeRuta(Vector2 pos, Vector2 objetivo, float dt, out bool tramoFinal)
@@ -393,34 +421,35 @@ public class DefenderAI : MonoBehaviour
         pelota = pelotaObj.transform;
         pelotaRb = pelotaObj.GetComponent<Rigidbody2D>();
         ballInput = pelotaObj.GetComponent<BallInput>();
-        ballPhysics = pelotaObj.GetComponent<BallPhysics>();
     }
 
     // ------------------------------------------------------------------
-    // Intercepción (Observer: se avisa al EventManager, MatchCore decide qué pasa)
-    // OJO: Unity envía los triggers también a componentes apagados, por eso
-    // aquí se distingue entre agente con IA y barrera.
+    // Stay permite interceptar si el balón baja mientras aún cruza el cuerpo.
     // ------------------------------------------------------------------
     private void OnTriggerEnter2D(Collider2D collision)
     {
+        if (!collision.CompareTag("Pelota")) return;
+        registroIntercepcion = false;
+        IntentarIntercepcion(collision);
+    }
+
+    private void OnTriggerStay2D(Collider2D collision) => IntentarIntercepcion(collision);
+
+    private void IntentarIntercepcion(Collider2D collision)
+    {
         if (!collision.gameObject.CompareTag("Pelota")) return;
-
-        bool balonElevado = ballPhysics != null && ballPhysics.EstaElevadaSobreDefensor();
-
-        if (enabled)
+        if (!collision.TryGetComponent(out BallInput entrada) || !entrada.jugadaIniciada)
         {
-            if (tiempoActivo <= 0.5f) return;             // gracia: sin robos "fantasma" al aparecer
-            if (!esArquero && balonElevado) return;       // un globo pasa por encima del defensor
+            registroIntercepcion = false;
+            return;
         }
-        else
-        {
-            if (!bloqueaComoBarrera || balonElevado) return;
-            if (ballInput == null) BuscarPelota();
-            if (ballInput == null || !ballInput.jugadaIniciada) return;
-        }
-
+        if (!entrada.enabled || registroIntercepcion || (!enabled && !bloqueaComoBarrera)) return;
+        if (collision.TryGetComponent(out BallPhysics fisica) && fisica.EstaElevadaSobreDefensor(esArquero)) return;
+        registroIntercepcion = true;
+        if (!esArquero && entrada.tipoGolpeo == TipoGolpeo.Corner && collision.attachedRigidbody != null)
+            collision.attachedRigidbody.linearVelocity = new Vector2(rb.position.x < centroArcoX ? -1.7f : 1.7f, -2.8f);
         if (MatchCore.Instancia != null) MatchCore.Instancia.AgitarCamara();
-        EventManager.TriggerOnBallStolen();
+        EventManager.TriggerOnBallStolen(esArquero);
     }
 
     private static Color ColorDeAccion(string accion)
@@ -433,6 +462,7 @@ public class DefenderAI : MonoBehaviour
             case CubrirAngulo: return new Color(0.2f, 0.8f, 1f);
             case LeerTiro: return new Color(0.6f, 0.4f, 1f);
             case AtajarTiro: return new Color(1f, 0.2f, 0.8f);
+            case SalirAlCentro: return new Color(1f, 0.2f, 0.8f);
             default: return new Color(0.55f, 0.55f, 0.55f);
         }
     }

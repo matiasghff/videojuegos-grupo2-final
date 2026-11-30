@@ -146,6 +146,8 @@ public class PruebaIAController : MonoBehaviour
         if (pelotaFisica != null) pelotaFisica.ResetearVuelo();
         pelota.modoDribbling = e.esRegate;
         pelota.tipoGolpeo = e.tipo;
+        pelota.Llegada = LlegadaBalon.Quieto;
+        pelota.DesplazamientoEntrada = Vector2.zero;
         pelota.ResetearEstadoInput();
 
         e.raiz.SetActive(true);
@@ -157,6 +159,7 @@ public class PruebaIAController : MonoBehaviour
         if (receptor != null) receptor.Activar();
 
         pelota.enabled = true;
+        pelota.IniciarLlegada();
         jugadaActiva = true;
         balonEnMovimiento = false;
         tiempoDetenido = 0f;
@@ -231,7 +234,7 @@ public class PruebaIAController : MonoBehaviour
         if (!e.esRegate)
         {
             string estadoGolpe = pelota.EsperandoPrecision ? "¡CLIC EN EL BALÓN!" :
-                $"calidad {pelota.UltimaCalidad:P0}, desvío {pelota.UltimoDesvioGrados:0.0}°";
+                $"calidad {pelota.UltimaCalidad:P0}, impacto {pelota.UltimoImpacto}";
             sb.AppendLine("Golpeo (" + pelota.tipoGolpeo + "): " + estadoGolpe);
         }
         sb.AppendLine();

@@ -85,6 +85,8 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::JugadaPreparada
   tipo: 1
   titulo: "PASE AL COMPA\xD1ERO!"
+  llegada: 1
+  desplazamientoEntrada: {x: 0.3, y: -0.75}
   iniciosPelota:
   - {fileID: 6542442816945671662}
   receptor: {fileID: 8648417308649409257}
@@ -222,8 +224,8 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 6e7ae65af7a78b84b82061ab607e918c, type: 3}
-m_Name:
-m_EditorClassIdentifier: Assembly-CSharp::TeammateAI
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::TeammateAI
 --- !u!4 &8369507100850853405 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: 7722621705426420066, guid: 5130c6660f64d5c45905ac3eb7bf0efe, type: 3}
@@ -241,13 +243,17 @@ PrefabInstance:
       propertyPath: m_Name
       value: DefensorIA
       objectReference: {fileID: 0}
+    - target: {fileID: 5513292019784693857, guid: 4dabac37b57eca44f94921a0b20a8a02, type: 3}
+      propertyPath: ajustePrevio.x
+      value: 0.3
+      objectReference: {fileID: 0}
     - target: {fileID: 5655964534940158691, guid: 4dabac37b57eca44f94921a0b20a8a02, type: 3}
       propertyPath: m_LocalPosition.x
-      value: -1.2
+      value: 0.03
       objectReference: {fileID: 0}
     - target: {fileID: 5655964534940158691, guid: 4dabac37b57eca44f94921a0b20a8a02, type: 3}
       propertyPath: m_LocalPosition.y
-      value: 0
+      value: -1.26
       objectReference: {fileID: 0}
     - target: {fileID: 5655964534940158691, guid: 4dabac37b57eca44f94921a0b20a8a02, type: 3}
       propertyPath: m_LocalPosition.z
@@ -305,11 +311,11 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 7722621705426420066, guid: 5130c6660f64d5c45905ac3eb7bf0efe, type: 3}
       propertyPath: m_LocalPosition.x
-      value: -1.85
+      value: -1.15
       objectReference: {fileID: 0}
     - target: {fileID: 7722621705426420066, guid: 5130c6660f64d5c45905ac3eb7bf0efe, type: 3}
       propertyPath: m_LocalPosition.y
-      value: 1.85
+      value: -1.18
       objectReference: {fileID: 0}
     - target: {fileID: 7722621705426420066, guid: 5130c6660f64d5c45905ac3eb7bf0efe, type: 3}
       propertyPath: m_LocalPosition.z
@@ -357,8 +363,8 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 6e7ae65af7a78b84b82061ab607e918c, type: 3}
-m_Name:
-m_EditorClassIdentifier: Assembly-CSharp::TeammateAI
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::TeammateAI
 --- !u!4 &6896545869122733162 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: 7722621705426420066, guid: 5130c6660f64d5c45905ac3eb7bf0efe, type: 3}
@@ -376,13 +382,17 @@ PrefabInstance:
       propertyPath: m_Name
       value: ReceptorIA
       objectReference: {fileID: 0}
+    - target: {fileID: 3189910914492448770, guid: 5130c6660f64d5c45905ac3eb7bf0efe, type: 3}
+      propertyPath: ajustePrevio.y
+      value: 0.45
+      objectReference: {fileID: 0}
     - target: {fileID: 7722621705426420066, guid: 5130c6660f64d5c45905ac3eb7bf0efe, type: 3}
       propertyPath: m_LocalPosition.x
-      value: 1.2
+      value: 1.55
       objectReference: {fileID: 0}
     - target: {fileID: 7722621705426420066, guid: 5130c6660f64d5c45905ac3eb7bf0efe, type: 3}
       propertyPath: m_LocalPosition.y
-      value: 2.45
+      value: 0.1
       objectReference: {fileID: 0}
     - target: {fileID: 7722621705426420066, guid: 5130c6660f64d5c45905ac3eb7bf0efe, type: 3}
       propertyPath: m_LocalPosition.z
@@ -435,8 +445,8 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 6e7ae65af7a78b84b82061ab607e918c, type: 3}
-m_Name:
-m_EditorClassIdentifier: Assembly-CSharp::TeammateAI
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::TeammateAI
 --- !u!1001 &7042703202460145839
 PrefabInstance:
   m_ObjectHideFlags: 0
