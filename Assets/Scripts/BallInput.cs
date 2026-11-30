@@ -41,6 +41,9 @@ public class BallInput : MonoBehaviour
 
     [HideInInspector]
     public bool jugadaIniciada = false;
+    // en false el jugador no puede apuntar (ej: cuando patea el rival en la tanda)
+    [HideInInspector]
+    public bool controlJugador = true;
 
     // avisa cuando se patea (sonido, animaciones)
     public static event System.Action AlPatear;
@@ -112,7 +115,7 @@ public class BallInput : MonoBehaviour
 
     void Update()
     {
-        if (BalonEntrando) return;
+        if (BalonEntrando || !controlJugador) return;
         if (modoDribbling) ProcesarMovimientoWASD();
         else ProcesarMecanicaResortera();
     }
@@ -244,6 +247,19 @@ public class BallInput : MonoBehaviour
         Vector2 impulso = fuerzaPendiente * ((1f - perdidaFuerzaMaxima * error) * multiplicadorFuerza);
         ballPhysics.IniciarVuelo(impulso, -UltimoImpacto.y, -UltimoImpacto.x, tipoGolpeo);
 
+        AlPatear?.Invoke();
+    }
+
+    // patada sin jugador (el rival en la tanda)
+    public void PatearAutomatico(Vector2 impulso)
+    {
+        if (yaPateo) return;
+        yaPateo = true;
+        esperandoImpacto = false;
+        jugadaIniciada = true;
+        UltimoImpacto = Vector2.zero;
+        UltimaCalidad = 1f;
+        ballPhysics.IniciarVuelo(impulso, 0f, 0f, tipoGolpeo);
         AlPatear?.Invoke();
     }
 

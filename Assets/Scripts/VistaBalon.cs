@@ -10,6 +10,9 @@ public class VistaBalon : MonoBehaviour
     [SerializeField] private Sprite patada;
     [SerializeField] private Canvas prefabAviso;
 
+    private Sprite quietoOriginal;
+    private Sprite patadaOriginal;
+
     private BallInput entrada;
     private BallPhysics fisica;
     private Canvas aviso;
@@ -111,6 +114,27 @@ public class VistaBalon : MonoBehaviour
             tiempoAviso -= Time.deltaTime;
             if (tiempoAviso <= 0f) aviso.gameObject.SetActive(false);
         }
+    }
+
+    // en la tanda el que patea puede ser el rival
+    public void CambiarPateador(Sprite nuevoQuieto, Sprite nuevaPatada)
+    {
+        if (quietoOriginal == null)
+        {
+            quietoOriginal = quieto;
+            patadaOriginal = patada;
+        }
+        if (nuevoQuieto != null) quieto = nuevoQuieto;
+        if (nuevaPatada != null) patada = nuevaPatada;
+    }
+
+    public void RestaurarPateador()
+    {
+        if (quietoOriginal == null) return;
+        quieto = quietoOriginal;
+        patada = patadaOriginal;
+        quietoOriginal = null;
+        patadaOriginal = null;
     }
 
     private void DibujarBalon(float altura)

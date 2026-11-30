@@ -26,6 +26,7 @@ public class DefenderAI : MonoBehaviour
     public const string LeerTiro = "Leer tiro";
     public const string AtajarTiro = "Atajar tiro";
     public const string SalirAlCentro = "Salir al centro";
+    public const string Estirarse = "Estirarse";
 
     // Registro de agentes (lo usan la percepción y el proveedor de obstáculos)
     public static readonly List<DefenderAI> Todos = new List<DefenderAI>();    // activos en escena (con o sin IA)
@@ -58,6 +59,12 @@ public class DefenderAI : MonoBehaviour
     [Tooltip("Velocidad en Y a partir de la cual el balón se considera un tiro al arco.")]
     public float umbralTiro = 1.0f;
     [SerializeField, Min(0f)] private float salidaEnCentros = 0.85f;
+
+    [Header("Penal")]
+    [Tooltip("Probabilidad de quedarse al centro; el resto se reparte entre izquierda y derecha.")]
+    [SerializeField, Range(0f, 1f)] private float probabilidadCentroPenal = 0.24f;
+    [SerializeField] private Vector2 alcanceEstirada = new Vector2(0.2f, 0.45f);
+    [SerializeField, Min(0f)] private float velocidadEstirada = 6f;
 
     [Header("Barrera (IA apagada)")]
     [Tooltip("Si está apagado (barrera) y el balón raso lo toca, la jugada se pierde. Un globo lo supera.")]
@@ -92,6 +99,8 @@ public class DefenderAI : MonoBehaviour
     private Vector2 posicionInicial;
     private Vector2 puntoCentro;
     private bool centroDisputable;
+    private bool ladoPenalElegido;
+    private float destinoPenalX;
 
     private readonly List<Vector2> vecinos = new List<Vector2>();
     private readonly List<ObstaculoCircular> obstaculos = new List<ObstaculoCircular>();
@@ -184,7 +193,12 @@ public class DefenderAI : MonoBehaviour
         centro.nodoSi = new NodoAccion(SalirAlCentro);
         centro.nodoNo = haciaArco;
 
-        arbolArquero = centro;
+        // en un penal no alcanza a reaccionar: elige un lado al momento del golpe
+        DecisionBool penal = new DecisionBool("¿Es penal?", () => ballInput.tipoGolpeo == TipoGolpeo.Penal);
+        penal.nodoSi = new NodoAccion(Estirarse);
+        penal.nodoNo = centro;
+
+        arbolArquero = penal;
     }
 
     void FixedUpdate()
@@ -198,6 +212,7 @@ public class DefenderAI : MonoBehaviour
         {
             tiempoDesdeGolpe = 0f;
             tiempoViendoTiro = 0f;
+            ladoPenalElegido = false;
             bool ajusta = ballInput.PermiteAjusteAntesDelGolpe && ajustePrevio != Vector2.zero;
             AccionActual = ajusta ? Cubrir : Esperar;
             if (ajusta)
@@ -347,6 +362,11 @@ public class DefenderAI : MonoBehaviour
 
         switch (accion)
         {
+            case Estirarse:
+                if (!ladoPenalElegido) ElegirLadoPenal();
+                ultimoObjetivo = new Vector2(destinoPenalX, posicionInicial.y);
+                return Steering.Arrival(pos, ultimoObjetivo, velocidadEstirada, 0.05f);
+
             case SalirAlCentro:
                 ultimoObjetivo = new Vector2(
                     Mathf.Clamp(puntoCentro.x, centroArcoX - mitadAnchoArco, centroArcoX + mitadAnchoArco),
@@ -379,6 +399,26 @@ public class DefenderAI : MonoBehaviour
         objetivoX = Mathf.Clamp(objetivoX, centroArcoX - mitadAnchoArco, centroArcoX + mitadAnchoArco);
         ultimoObjetivo = new Vector2(objetivoX, posicionInicial.y);
         return Steering.Arrival(pos, ultimoObjetivo, velocidad, radioLlegada);
+    }
+
+    private void ElegirLadoPenal()
+    {
+        ladoPenalElegido = true;
+        float r = Random.value;
+        if (r < probabilidadCentroPenal)
+        {
+            destinoPenalX = centroArcoX;
+            return;
+        }
+        float lado = r < probabilidadCentroPenal + (1f - probabilidadCentroPenal) * 0.5f ? -1f : 1f;
+        destinoPenalX = centroArcoX + lado * Random.Range(alcanceEstirada.x, alcanceEstirada.y);
+    }
+
+    // la llama el partido segun la ronda (cuartos, semi, final)
+    public void AplicarDificultad(float factorVelocidad, float reaccionArquero, float velocidadMaxima)
+    {
+        velocidadBase = Mathf.Min(velocidadBase * factorVelocidad, velocidadMaxima);
+        if (esArquero) tiempoReaccion = reaccionArquero;
     }
 
     private bool EsPaseOCentro => ballInput.tipoGolpeo is TipoGolpeo.Pase or TipoGolpeo.Corner or TipoGolpeo.Ataque;

@@ -7,6 +7,13 @@ using UnityEngine;
 public class AudioJuego : MonoBehaviour
 {
     public static AudioJuego Instancia { get; private set; }
+
+    // volumen que elige el jugador con los sliders (0 a 1)
+    public static float VolumenMusicaJugador { get; private set; } = 1f;
+    public static float VolumenSonidos { get; private set; } = 1f;
+
+    // true cuando patea el rival (en la tanda): el gol se lamenta y la atajada se celebra
+    public bool HinchadaDelRival { get; set; }
     public bool MusicaEncendida { get; private set; } = true;
     private const string PreferenciaMusica = "UltimaJugada.Musica";
 
@@ -65,6 +72,7 @@ public class AudioJuego : MonoBehaviour
         EventManager.OnBalonPerdido += AlFallo;
         EventManager.OnRegateExitoso += AlExito;
         EventManager.OnPaseExitoso += AlExito;
+        EventManager.OnCampeon += Celebrar;
         BallInput.AlPatear += SonarPatada;
     }
 
@@ -75,6 +83,7 @@ public class AudioJuego : MonoBehaviour
         EventManager.OnBalonPerdido -= AlFallo;
         EventManager.OnRegateExitoso -= AlExito;
         EventManager.OnPaseExitoso -= AlExito;
+        EventManager.OnCampeon -= Celebrar;
         BallInput.AlPatear -= SonarPatada;
     }
 
@@ -87,6 +96,13 @@ public class AudioJuego : MonoBehaviour
     public void Silbato()
     {
         Tocar(silbato, volumenEfectos);
+    }
+
+    // copa ganada
+    public void Celebrar()
+    {
+        Tocar(hinchadaGol, 1f);
+        BajarMusica();
     }
 
     public void Patada()
@@ -115,14 +131,14 @@ public class AudioJuego : MonoBehaviour
     private void AlGol()
     {
         if (!PuedeReaccionar()) return;
-        Tocar(hinchadaGol, volumenHinchada);
+        Tocar(HinchadaDelRival ? hinchadaLamento : hinchadaGol, volumenHinchada);
         BajarMusica();
     }
 
     private void AlFallo()
     {
         if (!PuedeReaccionar()) return;
-        Tocar(hinchadaLamento, volumenHinchada);
+        Tocar(HinchadaDelRival ? hinchadaGol : hinchadaLamento, volumenHinchada);
         BajarMusica();
     }
 
@@ -148,7 +164,7 @@ public class AudioJuego : MonoBehaviour
 
     private void Tocar(AudioClip clip, float volumen)
     {
-        if (fuenteEfectos != null && clip != null) fuenteEfectos.PlayOneShot(clip, volumen);
+        if (fuenteEfectos != null && clip != null) fuenteEfectos.PlayOneShot(clip, volumen * VolumenSonidos);
     }
 
     private void BajarMusica()
@@ -178,10 +194,17 @@ public class AudioJuego : MonoBehaviour
         rutinaBajada = null;
     }
 
+    public static void CambiarVolumen(float musica, float sonidos)
+    {
+        VolumenMusicaJugador = Mathf.Clamp01(musica);
+        VolumenSonidos = Mathf.Clamp01(sonidos);
+        if (Instancia != null) Instancia.AplicarVolumen();
+    }
+
     private void AplicarVolumen()
     {
-        if (fuenteMusica != null) fuenteMusica.volume = volumenMusica * factorMusica;
-        if (fuenteAmbiente != null) fuenteAmbiente.volume = volumenAmbiente;
+        if (fuenteMusica != null) fuenteMusica.volume = volumenMusica * factorMusica * VolumenMusicaJugador;
+        if (fuenteAmbiente != null) fuenteAmbiente.volume = volumenAmbiente * VolumenSonidos;
     }
 
     private static void Preparar(AudioSource fuente, AudioClip clip, bool loop)

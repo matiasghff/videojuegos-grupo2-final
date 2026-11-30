@@ -11,18 +11,20 @@ Demo 2D de fútbol. El partido se simula minuto a minuto y se interrumpe cuando 
 ## Ritmo y oportunidades
 
 - En el relato, el botón **Ritmo** alterna entre x1, x2 y x4 sin acelerar las jugadas. **Bajo**, **Normal** y **Alto** afectan el esfuerzo y la frecuencia de oportunidades, no el reloj. Este parte en x1 cada partido y se detiene durante las jugadas, al descanso y al final.
+- Los tiros salen siempre cerca del área (también el remate que sigue a un regate o pase) y la meta del regate queda en el último tercio. Se ajusta en `MatchCore` (*Zona de tiro*).
+- Cada ronda es más difícil: los defensores son más rápidos y el arquero reacciona antes (*Dificultad por ronda* en `MatchCore`).
 - Un fallo reduce en 15 puntos porcentuales la posibilidad de intervenir durante ese partido, hasta un mínimo de 40 % para una oportunidad normal. Un regate completo o un pase recibido tiene un 85 % de dar paso a un remate en la misma jugada, sin que avance el reloj.
 
-## Estamina y mejoras
+## Stamina y mejoras
 
-- La barra muestra la estamina real. **Alto** abre más oportunidades, pero gasta más. Bajo 20 % hay fatiga: fuerza, velocidad de regate y el factor de precisión bajan un 25 %. La estamina vuelve a 100 % al empezar el siguiente partido.
+- La barra muestra la stamina real. **Alto** abre más oportunidades, pero gasta más. Bajo 20 % hay fatiga: fuerza, velocidad de regate y el factor de precisión bajan un 25 %. La stamina vuelve a 100 % al empezar el siguiente partido.
 - Cada partido completado da 2 XP. Si clasificas, antes de seguir puedes gastar 1 XP por mejora o guardar el saldo. Fuerza, precisión y velocidad suben 10 % por punto. **Visión** cuesta 1 XP una sola vez y habilita un receptor adicional con una línea de pase más segura. Las mejoras duran todo el torneo.
 - El panel de mejoras es un prefab que se instancia al mostrar el resultado. Los atributos afectan el golpeo, el regate y las opciones de pase en la cancha.
 
 ## Atajos de demo
 
 - **Shift + N**: después de empezar el torneo, salta a la siguiente ronda. Prueba desde una jugada: debe abrir la siguiente ronda al minuto 0, sin la jugada anterior. Conserva los XP y las mejoras, pero no da XP por el partido saltado. En la final no hace nada.
-- **Shift + R**: recarga la estamina al 100 % y da 2 XP. Prueba después de gastar estamina en **Alto** o con el resultado abierto; el saldo actualizado se ve en el panel de mejoras. Puedes repetirlo para la demo.
+- **Shift + R**: recarga la stamina al 100 % y da 2 XP. Prueba después de gastar stamina en **Alto** o con el resultado abierto; el saldo actualizado se ve en el panel de mejoras. Puedes repetirlo para la demo.
 - **Shift + G**: termina el partido en curso con victoria 3–0 y da los 2 XP normales. Prueba desde una jugada o en el descanso: aparece el resultado y puedes continuar. En la final ganas la copa. No cambia un resultado que ya se mostró.
 - Los atajos están inactivos en la pantalla de nombre. Se incluyen en el ejecutable para el informe de entrega.
 
@@ -32,6 +34,8 @@ Demo 2D de fútbol. El partido se simula minuto a minuto y se interrumpe cuando 
 - Durante el regate controlas solo el balón y ves a los rivales que lo persiguen. En tiros y pases, el protagonista marca el lugar del golpe. El arquero se distingue por los guantes y cambia de pose al atajar.
 - Los avisos de jugada tienen texto, no solo color. Para probarlos sin torneo, abre [`PruebaIA.unity`](Assets/Pruebas/PruebaIA.unity): prueba el regate con **1** y el tiro con **3**. Usa **R** para repetir.
 - El [estadio](Assets/Prefabs/Estadio.prefab) se ve al abrir la escena: ahí están el dibujo de la cancha, los postes y el sensor de gol. Las marcas del piso quedan detrás de los jugadores.
+- En un globo aparece una marca en el suelo donde va a caer, y vuela más lento para que se pueda seguir.
+- **Cómo jugar** en el menú de inicio explica controles y reglas. Se cierra con Volver o Backspace.
 - **Música: sí/no** en la esquina inferior izquierda cambia solo la música; el ambiente y los efectos siguen activos.
 
 ## Preparar la entrega para macOS

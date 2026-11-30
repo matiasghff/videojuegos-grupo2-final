@@ -5,21 +5,34 @@ using TMPro;
 using UnityEngine;
 
 // Tanda de penales. Implementa TandaPenales (lo que llama MatchCore).
-// Jugador patea con Jugada_Penal, el rival es random. 5 c/u y despues muerte subita.
+// Jugador patea con Jugada_Penal. El rival patea con Jugada_PenalRival (ataja nuestro arquero).
+// 5 c/u y despues muerte subita.
 // MatchCore ignora los eventos en Desempate, asi que aca se revisa todo.
 public class TandaPenalesJugable : TandaPenales
 {
-    private enum Estado { Inactiva, Presentacion, TurnoJugador, EsperandoTiroJugador, TurnoRival, Terminada }
+    private enum Estado { Inactiva, Presentacion, TurnoJugador, EsperandoTiroJugador, TurnoRival, EsperandoTiroRival, Terminada }
     private enum ResultadoTiro { Pendiente, Gol, Fallo }
 
     [Header("Reglas")]
     public int tirosReglamentarios = 5;
-    [Range(0f, 1f)] public float probabilidadGolRival = 0.7f;
     public float pausaEntreTiros = 1.2f;
     public float pausaFinal = 2f;
 
     [Header("Penal")]
     public JugadaPreparada prefabPenal;
+    public JugadaPreparada prefabPenalRival;
+
+    [Header("Tiro del rival")]
+    public Sprite rivalQuieto;
+    public Sprite rivalPatada;
+    public float esperaAntesDelTiro = 0.9f;
+    public float fuerzaTiroRival = 8f;
+    [Tooltip("Probabilidad de que el rival la tire afuera.")]
+    [Range(0f, 1f)] public float probabilidadDesvioRival = 0.05f;
+    [Tooltip("Probabilidad de que el rival patee al centro.")]
+    [Range(0f, 1f)] public float probabilidadCentroRival = 0.16f;
+    [Tooltip("Que tan pegado al palo patea el rival (x desde el centro del arco).")]
+    public Vector2 anguloRival = new Vector2(0.5f, 0.78f);
 
     [Header("Escena")]
     public BallInput pelota;
@@ -89,8 +102,11 @@ public class TandaPenalesJugable : TandaPenales
         alTerminar = callback;
         tirosJugador.Clear();
         tirosRival.Clear();
-        if (MatchCore.Instancia != null && !string.IsNullOrEmpty(MatchCore.Instancia.nombreMiEquipo))
-            nombreJugador = MatchCore.Instancia.nombreMiEquipo;
+        if (MatchCore.Instancia != null)
+        {
+            if (!string.IsNullOrEmpty(MatchCore.Instancia.nombreMiEquipo)) nombreJugador = MatchCore.Instancia.nombreMiEquipo;
+            if (!string.IsNullOrEmpty(MatchCore.Instancia.RivalActual)) nombreRival = MatchCore.Instancia.RivalActual;
+        }
 
         if (pelota != null) pelotaRb = pelota.GetComponent<Rigidbody2D>();
         estado = Estado.Presentacion;
@@ -171,13 +187,63 @@ public class TandaPenalesJugable : TandaPenales
     {
         estado = Estado.TurnoRival;
         string muerteSubita = tirosRival.Count >= tirosReglamentarios ? " (MUERTE SÚBITA)" : "";
-        MostrarEstado($"Patea {nombreRival}{muerteSubita}...");
+        MostrarEstado($"Patea {nombreRival}{muerteSubita}");
+
+        // mismo penal, pero patea el rival y ataja nuestro arquero
+        penalActual = Instantiate(prefabPenalRival, ancla.position, Quaternion.identity);
+        penalActual.Iniciar(pelota);
+        pelota.controlJugador = false;
+        pelota.enabled = true;
+        VistaBalon vista = pelota.GetComponent<VistaBalon>();
+        if (vista != null) vista.CambiarPateador(rivalQuieto, rivalPatada);
+        if (AudioJuego.Instancia != null) AudioJuego.Instancia.HinchadaDelRival = true;
+
+        resultadoTiro = ResultadoTiro.Pendiente;
+        balonEnMovimiento = false;
+        tiempoDetenido = 0f;
+        yield return new WaitForSeconds(esperaAntesDelTiro);
+
+        estado = Estado.EsperandoTiroRival;
+        Vector2 destino = (Vector2)ancla.position + new Vector2(ElegirTiroRival(), limiteAlto + 0.3f);
+        pelota.PatearAutomatico((destino - (Vector2)pelota.transform.position).normalized * fuerzaTiroRival);
+
+        while (resultadoTiro == ResultadoTiro.Pendiente)
+        {
+            RevisarBalon();
+            yield return null;
+        }
+
+        estado = Estado.TurnoRival;
+        bool gol = resultadoTiro == ResultadoTiro.Gol;
+        tirosRival.Add(gol);
+        DetenerPelota();
+        MostrarEstado(gol ? $"Gol de {nombreRival}" : $"¡No entró! {nombreRival} falla");
         yield return new WaitForSeconds(pausaEntreTiros);
 
-        bool gol = UnityEngine.Random.value < probabilidadGolRival;
-        tirosRival.Add(gol);
-        MostrarEstado(gol ? $"Gol de {nombreRival}" : $"¡Atajado! {nombreRival} falla");
-        yield return new WaitForSeconds(pausaEntreTiros);
+        TerminarTurnoRival();
+    }
+
+    // x en la linea del arco: palo izquierdo, centro, palo derecho o afuera
+    private float ElegirTiroRival()
+    {
+        float lado = UnityEngine.Random.value < 0.5f ? -1f : 1f;
+        if (UnityEngine.Random.value < probabilidadDesvioRival) return lado * UnityEngine.Random.Range(0.9f, 1.2f);
+        if (UnityEngine.Random.value < probabilidadCentroRival) return UnityEngine.Random.Range(-0.15f, 0.15f);
+        return lado * UnityEngine.Random.Range(anguloRival.x, anguloRival.y);
+    }
+
+    private void TerminarTurnoRival()
+    {
+        if (pelota != null)
+        {
+            VistaBalon vista = pelota.GetComponent<VistaBalon>();
+            if (vista != null) vista.RestaurarPateador();
+            pelota.controlJugador = true;
+        }
+        if (AudioJuego.Instancia != null) AudioJuego.Instancia.HinchadaDelRival = false;
+        if (penalActual != null) Destroy(penalActual.gameObject);
+        penalActual = null;
+        if (pelota != null) pelota.gameObject.SetActive(false);
     }
 
     private IEnumerator Terminar(bool gano)
@@ -213,14 +279,17 @@ public class TandaPenalesJugable : TandaPenales
         return 0;
     }
 
+    private bool EsperandoTiro =>
+        (estado == Estado.EsperandoTiroJugador || estado == Estado.EsperandoTiroRival) && resultadoTiro == ResultadoTiro.Pendiente;
+
     private void AlGol()
     {
-        if (estado == Estado.EsperandoTiroJugador && resultadoTiro == ResultadoTiro.Pendiente) resultadoTiro = ResultadoTiro.Gol;
+        if (EsperandoTiro) resultadoTiro = ResultadoTiro.Gol;
     }
 
     private void AlFallo()
     {
-        if (estado == Estado.EsperandoTiroJugador && resultadoTiro == ResultadoTiro.Pendiente) resultadoTiro = ResultadoTiro.Fallo;
+        if (EsperandoTiro) resultadoTiro = ResultadoTiro.Fallo;
     }
 
     // igual que en MatchCore: afuera o pelota parada = fallo
@@ -278,8 +347,7 @@ public class TandaPenalesJugable : TandaPenales
     private void Limpiar()
     {
         estado = Estado.Inactiva;
-        if (penalActual != null) Destroy(penalActual.gameObject);
-        penalActual = null;
+        TerminarTurnoRival();
 
         if (pelota != null)
         {

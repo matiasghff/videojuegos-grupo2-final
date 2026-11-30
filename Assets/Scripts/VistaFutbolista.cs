@@ -37,7 +37,8 @@ public class VistaFutbolista : MonoBehaviour
 
         if (defensor != null && defensor.esArquero)
         {
-            bool atajando = defensor.enabled && defensor.AccionActual == DefenderAI.AtajarTiro;
+            bool atajando = defensor.enabled &&
+                (defensor.AccionActual == DefenderAI.AtajarTiro || defensor.AccionActual == DefenderAI.Estirarse);
             dibujo.sprite = atajando ? atajada : arquero;
             return;
         }
