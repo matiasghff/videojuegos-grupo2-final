@@ -9,7 +9,7 @@ using UnityEngine;
 // MatchCore ignora los eventos en Desempate, asi que aca se revisa todo.
 public class TandaPenalesJugable : TandaPenales
 {
-    private enum Estado { Inactiva, TurnoJugador, EsperandoTiroJugador, TurnoRival, Terminada }
+    private enum Estado { Inactiva, Presentacion, TurnoJugador, EsperandoTiroJugador, TurnoRival, Terminada }
     private enum ResultadoTiro { Pendiente, Gol, Fallo }
 
     [Header("Reglas")]
@@ -93,6 +93,7 @@ public class TandaPenalesJugable : TandaPenales
             nombreJugador = MatchCore.Instancia.nombreMiEquipo;
 
         if (pelota != null) pelotaRb = pelota.GetComponent<Rigidbody2D>();
+        estado = Estado.Presentacion;
         PrepararEscena();
         rutina = StartCoroutine(RutinaTanda());
     }

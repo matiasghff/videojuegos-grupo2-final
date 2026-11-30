@@ -5,11 +5,9 @@
 - Gol / fallo / regate los sigue tocando MatchCore, esto va de fondo. La música baja un poco cuando hay un resultado para que se escuche bien.
 - Los sonidos nuevos (`MusicaPartido`, `AmbienteEstadio`, `HinchadaGol`, `HinchadaLamento`, `Patada`, `Silbato`) son originales del proyecto, sin licencias de terceros.
 
-## Conectar en SampleScene
-1. Arrastrar `Prefabs/Audio/AudioJuego` a la escena. Con eso ya suena todo.
-2. Opcional en MatchCore:
-   - `AudioJuego.Instancia?.Silbato();` en el pitazo inicial, el entretiempo y el final
-   - `AudioJuego.Instancia?.ModoMenu();` en el menú y `ModoPartido();` al empezar el partido
+## Integración en SampleScene
+
+`AudioJuego` está conectado en la escena principal. En el menú suena la música; al iniciar un partido se suma el ambiente del estadio.
 
 Los volúmenes se ajustan en el Inspector del prefab.
 
