@@ -1,5 +1,5 @@
 using UnityEngine;
-using UnityEngine.SceneManagement;
+using UnityEngine.UI;
 using TMPro;
 
 public class MatchPhaseUI : MonoBehaviour
@@ -8,33 +8,78 @@ public class MatchPhaseUI : MonoBehaviour
     [SerializeField] private GameObject panelMedioTiempo;
     [SerializeField] private GameObject panelFinPartido;
 
-    [Header("Textos de Resultados")]
-    [SerializeField] private TextMeshProUGUI textoGolesFavor;
-    [SerializeField] private TextMeshProUGUI textoGolesContra;
+    [SerializeField] private TextMeshProUGUI textoResultado;
+    [SerializeField] private TextMeshProUGUI textoResumenMedioTiempo;
 
-    [Header("Configuración de Escena")]
-    [SerializeField] private string nombreEscenaReinicio;
+    [Header("Resultado")]
+    [SerializeField] private TextMeshProUGUI textoTituloResultado;
+    [SerializeField] private Image franjaResultado;
+    [SerializeField] private GameObject celebracionCampeon;
+    [SerializeField] private TextMeshProUGUI textoBotonResultado;
+    [SerializeField] private MatchCore partido;
+    [SerializeField] private PanelAtributos prefabAtributos;
 
-    public void MostrarMedioTiempo()
+    private PanelAtributos panelAtributos;
+
+    public void OcultarPaneles()
     {
+        panelMedioTiempo.SetActive(false);
+        panelFinPartido.SetActive(false);
+        if (celebracionCampeon != null) celebracionCampeon.SetActive(false);
+    }
+
+    public void MostrarMedioTiempo(string resumen = null)
+    {
+        if (textoResumenMedioTiempo != null && resumen != null) textoResumenMedioTiempo.text = resumen;
         panelMedioTiempo.SetActive(true);
     }
 
     public void IniciarSegundoTiempo()
     {
-        panelMedioTiempo.SetActive(false);
-        Object.FindAnyObjectByType<MatchCore>().ContinuarSegundoTiempo();
+        partido.ContinuarSegundoTiempo();
     }
 
-    public void MostrarFinPartido(int golesFavor, int golesContra)
+    [SerializeField] private Color colorVictoria = new Color(1f, 0.83f, 0.3f);
+    [SerializeField] private Color colorDerrota = new Color(0.9f, 0.35f, 0.32f);
+
+    public void MostrarResultado(bool gano, bool campeon, string resultado, string accion,
+                                 RecursosJugador recursos, bool permiteMejoras)
     {
-        textoGolesFavor.text = golesFavor.ToString();
-        textoGolesContra.text = golesContra.ToString();
+        Color color = gano ? colorVictoria : colorDerrota;
+        if (textoTituloResultado != null)
+        {
+            textoTituloResultado.text = campeon ? "¡CAMPEONES!" : gano ? "¡VICTORIA!" : "ELIMINADOS";
+            textoTituloResultado.color = color;
+        }
+        if (franjaResultado != null) franjaResultado.color = color;
+        if (celebracionCampeon != null) celebracionCampeon.SetActive(campeon);
+        MostrarResultado(resultado, accion, recursos, permiteMejoras);
+    }
+
+    public void MostrarResultado(string resultado, string accion, RecursosJugador recursos, bool permiteMejoras)
+    {
+        textoResultado.text = resultado;
+        textoBotonResultado.text = accion;
         panelFinPartido.SetActive(true);
+
+        if (prefabAtributos == null)
+        {
+            Debug.LogError("Falta asignar el prefab de atributos en MatchPhaseUI.", this);
+            return;
+        }
+
+        if (panelAtributos == null)
+            panelAtributos = Instantiate(prefabAtributos, panelFinPartido.transform, false);
+        panelAtributos.Mostrar(recursos, permiteMejoras);
     }
 
-    public void ReiniciarPartido()
+    public void ContinuarDesdeResultado()
     {
-        SceneManager.LoadScene(nombreEscenaReinicio);
+        partido.ContinuarDesdeResultado();
+    }
+
+    public void ActualizarAtributos()
+    {
+        if (panelAtributos != null) panelAtributos.Actualizar();
     }
 }

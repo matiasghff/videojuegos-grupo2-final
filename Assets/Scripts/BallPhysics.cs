@@ -3,124 +3,130 @@ using UnityEngine;
 [RequireComponent(typeof(Rigidbody2D))]
 public class BallPhysics : MonoBehaviour
 {
-    [Header("Potencia de Disparo")]
-    public float power = 4.2f;
-    public float maxDrag = 3.2f;
+    private const float Gravedad = 9.8f;
+    private const float AlturaDefensor = 0.35f;
 
-    [Header("Estado de Vuelo 2.5D (Lectura)")]
-    public float alturaActual = 0f;
-    public float velocidadVertical = 0f;
-    public float efectoActual = 0f; // -1 (Izquierda) a +1 (Derecha)
+    [Header("Globo")]
+    [Tooltip("Gravedad mientras vuela: mas baja = el globo se ve mas tiempo en el aire.")]
+    [SerializeField, Min(1f)] private float gravedadGlobo = 6.5f;
+    [Tooltip("Cuanto frena el avance un globo completo (0.25 = 25% menos).")]
+    [SerializeField, Range(0f, 0.6f)] private float frenoGlobo = 0.25f;
+
+    public float Altura { get; private set; }
+    public float VelocidadVertical { get; private set; }
+    public float Efecto { get; private set; }
+    public float AlturaVisual => Mathf.Lerp(alturaAnterior, Altura, (Time.time - Time.fixedTime) / Time.fixedDeltaTime);
+    public bool Entrando => duracionEntrada > 0f;
+    public Vector2 PieEntrada => finEntrada;
 
     private Rigidbody2D rb;
-    private Vector3 escalaBase;
-    private bool enVuelo = false;
-    private float gravedadZ = 9.8f;
-
-    // Coeficientes configurados desde el selector de golpeo antes de patear
-    private float factorElevacionSeleccionado = 0f; // 0 = Raso, 1 = Globo máximo
-    private float factorEfectoSeleccionado = 0f;    // -1 = Comba Izq, +1 = Comba Der
+    private float amortiguacionBase;
+    private float alturaAnterior;
+    private float tiempoEntrada;
+    private float duracionEntrada;
+    private float alturaEntrada;
+    private Vector2 inicioEntrada;
+    private Vector2 finEntrada;
 
     void Awake()
     {
         rb = GetComponent<Rigidbody2D>();
-        escalaBase = transform.localScale;
-        if (escalaBase.x < 0.1f) escalaBase = new Vector3(0.3f, 0.3f, 1f);
+        amortiguacionBase = rb.linearDamping;
     }
 
-    void OnEnable()
-    {
-        ResetearVuelo();
-    }
-
-    public void ConfigurarGolpeo(float elevacion, float efecto)
-    {
-        factorElevacionSeleccionado = Mathf.Clamp01(elevacion);
-        factorEfectoSeleccionado = Mathf.Clamp(efecto, -1f, 1f);
-    }
+    void OnEnable() => ResetearVuelo();
 
     public void ResetearVuelo()
     {
-        alturaActual = 0f;
-        velocidadVertical = 0f;
-        efectoActual = 0f;
-        enVuelo = false;
-        if (escalaBase != Vector3.zero) transform.localScale = escalaBase;
+        Altura = 0f;
+        alturaAnterior = 0f;
+        VelocidadVertical = 0f;
+        Efecto = 0f;
+        duracionEntrada = 0f;
+        rb.linearDamping = amortiguacionBase;
     }
 
-    public void Shoot(Vector2 dragVector)
+    public void IniciarLlegada(LlegadaBalon llegada, Vector2 desplazamiento)
     {
+        ResetearVuelo();
+        bool rebota = llegada == LlegadaBalon.Rebotando;
+        tiempoEntrada = 0f;
+        duracionEntrada = rebota ? 0.76f : 0.56f;
+        alturaEntrada = rebota ? 0.32f : 0f;
+        finEntrada = rb.position;
+        inicioEntrada = finEntrada + desplazamiento;
+        rb.position = inicioEntrada;
+        transform.position = new Vector3(inicioEntrada.x, inicioEntrada.y, transform.position.z);
+    }
+
+    public void IniciarVuelo(Vector2 impulso, float elevacion, float efecto, TipoGolpeo tipo)
+    {
+        ResetearVuelo();
         rb.linearVelocity = Vector2.zero;
         rb.angularVelocity = 0f;
+        float ritmo = tipo is TipoGolpeo.Pase or TipoGolpeo.Corner or TipoGolpeo.Ataque
+            ? Mathf.Lerp(0.8f, 1f, Mathf.InverseLerp(6f, 8.5f, impulso.magnitude))
+            : 1f;
+        // Reducir impulso y freno en la misma proporción conserva el alcance de la guía.
+        rb.linearDamping = amortiguacionBase * ritmo;
+        // el globo sale mas suave para que se alcance a seguir
+        float freno = 1f - frenoGlobo * Mathf.Clamp01(elevacion);
+        rb.AddForce(impulso * ritmo * freno, ForceMode2D.Impulse);
 
-        Vector2 clampedForce = Vector2.ClampMagnitude(dragVector, maxDrag) * power;
-        rb.AddForce(clampedForce, ForceMode2D.Impulse);
-
-        // Iniciar física de elevación si el jugador golpeó en la mitad inferior del balón
-        float magnitudTiro = clampedForce.magnitude;
-        if (factorElevacionSeleccionado > 0.08f && magnitudTiro > 1.0f)
-        {
-            velocidadVertical = factorElevacionSeleccionado * Mathf.Clamp(magnitudTiro * 0.55f, 3.0f, 6.2f);
-            alturaActual = 0.05f;
-            enVuelo = true;
-        }
-        else
-        {
-            alturaActual = 0f;
-            velocidadVertical = 0f;
-            enVuelo = false;
-        }
-
-        efectoActual = factorEfectoSeleccionado;
+        float potencia = Mathf.InverseLerp(2f, 12f, impulso.magnitude);
+        VelocidadVertical = impulso.sqrMagnitude < 0.25f ? 0f :
+            Mathf.Clamp01(elevacion) * Mathf.Lerp(4.55f, 6.05f, potencia);
+        Efecto = Mathf.Clamp(efecto, -1f, 1f);
     }
 
     void FixedUpdate()
     {
-        // 1. EFECTO MAGNUS (Comba lateral mientras el balón avanza)
-        if (rb.linearVelocity.magnitude > 0.5f && Mathf.Abs(efectoActual) > 0.05f)
+        alturaAnterior = Altura;
+        if (Entrando)
         {
-            Vector2 dirAvance = rb.linearVelocity.normalized;
-            // Perpendicular hacia la derecha del vector de avance
-            Vector2 dirPerpendicular = new Vector2(dirAvance.y, -dirAvance.x);
-            float fuerzaComba = efectoActual * rb.linearVelocity.magnitude * 1.35f;
-            rb.AddForce(dirPerpendicular * fuerzaComba, ForceMode2D.Force);
-            rb.angularVelocity = -efectoActual * 360f;
+            tiempoEntrada += Time.fixedDeltaTime;
+            float progreso = Mathf.Clamp01(tiempoEntrada / duracionEntrada);
+            rb.position = Vector2.Lerp(inicioEntrada, finEntrada, progreso * (2f - progreso));
+            Altura = progreso < 1f ? Mathf.Sin(progreso * Mathf.PI) * alturaEntrada : 0f;
+            if (progreso >= 1f) duracionEntrada = 0f;
+            return;
         }
 
-        // 2. SIMULACIÓN DE ALTURA (Eje Z virtual para pasar sobre defensores)
-        if (enVuelo || alturaActual > 0f)
+        Vector2 velocidad = rb.linearVelocity;
+        if (velocidad.sqrMagnitude > 0.25f && Efecto != 0f)
         {
-            alturaActual += velocidadVertical * Time.fixedDeltaTime;
-            velocidadVertical -= gravedadZ * Time.fixedDeltaTime;
-
-            if (alturaActual <= 0f)
-            {
-                alturaActual = 0f;
-                // Pequeño bote al tocar el césped
-                if (Mathf.Abs(velocidadVertical) > 1.8f)
-                {
-                    velocidadVertical = -velocidadVertical * 0.35f;
-                }
-                else
-                {
-                    velocidadVertical = 0f;
-                    enVuelo = false;
-                }
-            }
-
-            // Feedback visual de altura: el balón crece hasta un 45% en su punto más alto
-            float multiplicadorEscala = 1f + (alturaActual * 0.28f);
-            transform.localScale = escalaBase * Mathf.Clamp(multiplicadorEscala, 1f, 1.55f);
+            Vector2 perpendicular = new Vector2(velocidad.y, -velocidad.x);
+            rb.AddForce(perpendicular * Efecto * rb.mass * 0.9f);
+            rb.angularVelocity = -Efecto * 360f;
         }
-        else
+
+        if (Altura > 0f || VelocidadVertical > 0f)
         {
-            transform.localScale = escalaBase;
+            float paso = Time.fixedDeltaTime;
+            Altura = Mathf.Max(0f, Altura + VelocidadVertical * paso - 0.5f * gravedadGlobo * paso * paso);
+            VelocidadVertical -= gravedadGlobo * paso;
+            if (Altura == 0f)
+                VelocidadVertical = VelocidadVertical < -1.8f ? -VelocidadVertical * 0.3f : 0f;
         }
     }
 
-    // Si está por encima de 0.35 unidades de altura, supera la cabeza/piernas del defensor
-    public bool EstaElevadaSobreDefensor()
+    // donde toca el suelo por primera vez (mismos pasos que FixedUpdate, sin choques)
+    public Vector2 PredecirCaida()
     {
-        return alturaActual > 0.35f;
+        Vector2 p = rb.position;
+        Vector2 v = rb.linearVelocity;
+        float h = Altura, vz = VelocidadVertical, dt = Time.fixedDeltaTime;
+        for (int i = 0; i < 400 && (h > 0f || vz > 0f); i++)
+        {
+            if (v.sqrMagnitude > 0.25f && Efecto != 0f)
+                v += new Vector2(v.y, -v.x) * Efecto * 0.9f * dt;
+            v *= 1f / (1f + dt * rb.linearDamping);
+            p += v * dt;
+            h = Mathf.Max(0f, h + vz * dt - 0.5f * gravedadGlobo * dt * dt);
+            vz -= gravedadGlobo * dt;
+        }
+        return p;
     }
+
+    public bool EstaElevadaSobreDefensor(bool arquero = false) => Altura > (arquero ? 0.9f : AlturaDefensor);
 }

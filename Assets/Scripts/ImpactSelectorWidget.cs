@@ -1,38 +1,90 @@
 using UnityEngine;
+using UnityEngine.UI;
 
 public class ImpactSelectorWidget : MonoBehaviour
 {
-    public RectTransform puntoRojo;
     public RectTransform fondoBalon;
-    public BallPhysics ballPhysicsRef;
     public BallInput ballInputRef;
+    [Min(0.1f)] public float tiempoLimite = 3.2f;
+    [SerializeField, Min(0.1f)] private float tiempoRodando = 2.4f;
+    [SerializeField, Min(0.1f)] private float tiempoRebotando = 2f;
+    [Range(0f, 1f)] public float penalizacionBorde = 0.6f;
+    public Image barraTiempo;
+    [SerializeField, Min(0f)] private float recorridoBalon = 360f;
+    [SerializeField, Min(0f)] private float alturaRebote = 48f;
+
+    private Vector2 centro;
+    private float tiempo;
+    private float ventana;
+    private float sentido = 1f;
+    private Canvas canvas;
+
+    void Awake()
+    {
+        centro = fondoBalon.anchoredPosition;
+        canvas = GetComponentInParent<Canvas>();
+    }
 
     void OnEnable()
     {
-        if (puntoRojo != null) puntoRojo.anchoredPosition = Vector2.zero; // Centro por defecto
+        tiempo = 0f;
+        ventana = ballInputRef.Llegada switch
+        {
+            LlegadaBalon.Rodando => tiempoRodando,
+            LlegadaBalon.Rebotando => tiempoRebotando,
+            _ => tiempoLimite
+        };
+        sentido = -sentido;
+        Dibujar();
     }
 
-    // Asegúrate de que el EventTrigger (PointerDown) de tu FondoBalon llame a esta función
-    public void RegistrarImpacto()
+    void Update()
     {
-        if (fondoBalon == null || puntoRojo == null) return;
+        if (BallInput.LeerToqueNuevo(out Vector2 posicion, out _))
+        {
+            RegistrarImpacto(posicion);
+            return;
+        }
 
-        Vector2 localMousePos;
-        RectTransformUtility.ScreenPointToLocalPointInRectangle(fondoBalon, Input.mousePosition, null, out localMousePos);
-        
-        float radioMaximo = fondoBalon.sizeDelta.x / 2f;
-        puntoRojo.anchoredPosition = Vector2.ClampMagnitude(localMousePos, radioMaximo);
+        tiempo += Time.deltaTime;
+        if (tiempo >= ventana) Fallar();
+    }
 
-        float normX = puntoRojo.anchoredPosition.x / radioMaximo;
-        float normY = puntoRojo.anchoredPosition.y / radioMaximo;
+    void LateUpdate() => Dibujar();
 
-        float elevacion = Mathf.Clamp01(-normY); 
-        float efecto = -normX; 
+    private void Dibujar()
+    {
+        float progreso = Mathf.Clamp01(tiempo / ventana);
+        float x = ballInputRef.Llegada == LlegadaBalon.Quieto ? 0f : recorridoBalon * ((progreso - 0.5f) * sentido);
+        float y = ballInputRef.Llegada == LlegadaBalon.Rebotando ? Mathf.Abs(Mathf.Sin(progreso * 2f * Mathf.PI)) * alturaRebote : 0f;
+        fondoBalon.anchoredPosition = centro + new Vector2(x, y);
+        if (barraTiempo != null) barraTiempo.fillAmount = 1f - progreso;
+    }
 
-        if (ballPhysicsRef != null) ballPhysicsRef.ConfigurarGolpeo(elevacion, efecto);
-        
-        this.gameObject.SetActive(false);
-        
-        if (ballInputRef != null) ballInputRef.EjecutarDisparo();
+    private void RegistrarImpacto(Vector2 posicion)
+    {
+        Camera camara = canvas.renderMode == RenderMode.ScreenSpaceOverlay ? null : canvas.worldCamera;
+        Rect rect = fondoBalon.rect;
+        if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(fondoBalon, posicion, camara, out Vector2 local))
+        {
+            Fallar();
+            return;
+        }
+
+        Vector2 impacto = (local - rect.center) / (rect.size * 0.5f);
+        if (impacto.sqrMagnitude > 1f)
+        {
+            Fallar();
+            return;
+        }
+
+        gameObject.SetActive(false);
+        ballInputRef.EjecutarDisparo(impacto, 1f - penalizacionBorde * impacto.magnitude);
+    }
+
+    private void Fallar()
+    {
+        gameObject.SetActive(false);
+        ballInputRef.FallarGolpeo();
     }
 }
