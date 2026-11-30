@@ -45,9 +45,23 @@ public class MatchCore : MonoBehaviour
     [SerializeField] private DefenderAI arqueroPrefab;
     [SerializeField] private DefenderAI barreraPrefab;
     public GameObject checkpointRegate; 
+    [SerializeField] private VistaMetaRegate vistaMetaRegate;
     [SerializeField] private JugadaEspecial[] variantesPase;
     [SerializeField] private JugadaEspecial prefabPelotaParada;
     [SerializeField] private JugadaEspecial[] variantesCorner;
+
+    [Header("Zona de tiro (desde el centro de la cancha; el arco esta en +4.5)")]
+    [SerializeField] private Vector2 zonaTiroY = new Vector2(2.2f, 3.3f);
+    [SerializeField] private float zonaTiroAncho = 1.8f;
+    [SerializeField] private Vector2 metaRegateY = new Vector2(2.0f, 3.0f);
+    [Tooltip("Distancia entre el balon y los defensores que tapan el tiro.")]
+    [SerializeField] private Vector2 distanciaBarrera = new Vector2(0.95f, 1.35f);
+
+    [Header("Dificultad por ronda (cuartos, semifinal, final)")]
+    [SerializeField] private float[] velocidadRivalPorRonda = { 1f, 1.08f, 1.16f };
+    [SerializeField] private float[] reaccionArqueroPorRonda = { 0.3f, 0.22f, 0.15f };
+    [Tooltip("Tope de velocidad de los defensores respecto al regate del jugador.")]
+    [SerializeField, Range(0.5f, 1f)] private float topeVelocidadRegate = 0.92f;
 
     [Header("Anclas de Posición")]
     public Transform anclaCanchaCronologia; 
@@ -96,6 +110,8 @@ public class MatchCore : MonoBehaviour
     private int minutoActual = 0;
     private int golesFavor = 0;
     private int golesContra = 0;
+    private int oportunidades = 0;
+    private int oportunidadesAprovechadas = 0;
     private Fase fase = Fase.Inicio;
     private int ronda;
     private bool ganoRonda;
@@ -110,7 +126,7 @@ public class MatchCore : MonoBehaviour
     private JugadaEspecial jugadaEspecialActiva;
 
     private bool PuedeAvanzar => ganoRonda && ronda < rondas.Length - 1;
-    private string RivalActual => ronda == 0 ? nombreRival : ronda == 1 ? rivalSemifinal : rivalFinal;
+    public string RivalActual => ronda == 0 ? nombreRival : ronda == 1 ? rivalSemifinal : rivalFinal;
 
     private float tiempoDetenido = 0f;
 
@@ -193,6 +209,8 @@ public class MatchCore : MonoBehaviour
         minutoActual = 0;
         golesFavor = 0;
         golesContra = 0;
+        oportunidades = 0;
+        oportunidadesAprovechadas = 0;
         ganoRonda = false;
         minutosDesdeOportunidad = 0;
         segundosAcumulados = 0f;
@@ -337,7 +355,7 @@ public class MatchCore : MonoBehaviour
                 AplicarAtributosAlBalon(recursos.AtributosEfectivos());
 
             if (fase == Fase.Resultado) gestorFasesUI.ActualizarAtributos();
-            RegistrarEvento($"Atajo: estamina al 100% y +{RecursosJugador.XPPorPartido} XP.");
+            RegistrarEvento($"Atajo: stamina al 100% y +{RecursosJugador.XPPorPartido} XP.");
             return true;
         }
 
@@ -366,7 +384,7 @@ public class MatchCore : MonoBehaviour
 
     private void ReproducirSonido(AudioClip clip)
     {
-        if (audioSource != null && clip != null) audioSource.PlayOneShot(clip);
+        if (audioSource != null && clip != null) audioSource.PlayOneShot(clip, AudioJuego.VolumenSonidos);
     }
 
     public void AgitarCamara()
@@ -420,7 +438,10 @@ public class MatchCore : MonoBehaviour
 
     private void ActualizarMarcador()
     {
-        textoMarcadorHUD.text = $"{rondas[ronda]}  |  {nombreMiEquipo} {golesFavor} - {golesContra} {RivalActual}  |  MIN: {minutoActual}'";
+        textoMarcadorHUD.text =
+            $"<size=70%><color=#9AA4B8>{rondas[ronda].ToUpper()}</color></size>     " +
+            $"<b>{nombreMiEquipo}</b>  <mark=#46A3E255>  {golesFavor}  </mark><color=#5A6478> - </color><mark=#D9524C55>  {golesContra}  </mark>  <b>{RivalActual}</b>" +
+            $"     <color=#FFD45A>{minutoActual}'</color>";
     }
 
     private void SetVisibilidadCronologia(bool visible)
@@ -489,6 +510,7 @@ public class MatchCore : MonoBehaviour
             ActualizarMarcador();
             ReproducirSonido(audioFallo);
             AgitarCamara();
+            ControlFestejo.Festejar(false);
             string txt = textosGolRival[Random.Range(0, textosGolRival.Length)];
             RegistrarEvento($"<color=#FF5252><b>Minuto {minutoActual}':</b> {txt}</color>");
         }
@@ -497,6 +519,7 @@ public class MatchCore : MonoBehaviour
             golesFavor++;
             ActualizarMarcador();
             ReproducirSonido(audioGol);
+            ControlFestejo.Festejar(true);
             string txt = textosGolFavorAuto[Random.Range(0, textosGolFavorAuto.Length)];
             RegistrarEvento($"<color=#FFD700><b>Minuto {minutoActual}':</b> {txt}</color>");
         }
@@ -517,7 +540,7 @@ public class MatchCore : MonoBehaviour
 
     private void ActualizarTextoRitmo()
     {
-        if (textoRitmo != null) textoRitmo.text = $"Ritmo: x{ritmo}";
+        if (textoRitmo != null) textoRitmo.text = $"RITMO  x{ritmo}";
     }
 
     private void ActualizarEstaminaUI()
@@ -526,7 +549,7 @@ public class MatchCore : MonoBehaviour
         if (textoEstamina != null)
         {
             string aviso = recursos.ConFatiga ? " (fatiga)" : "";
-            textoEstamina.text = $"Estamina: {recursos.Estamina:0.#}%{aviso}";
+            textoEstamina.text = $"STAMINA  {recursos.Estamina:0}%{aviso}";
         }
     }
 
@@ -564,7 +587,11 @@ public class MatchCore : MonoBehaviour
             minutosDesdeOportunidad = 0;
             fase = Fase.Entretiempo;
             RegistrarEvento("<color=#FFD700><b>Minuto 45': ¡FIN DEL PRIMER TIEMPO! El árbitro marca el centro.</b></color>");
-            gestorFasesUI.MostrarMedioTiempo();
+            gestorFasesUI.MostrarMedioTiempo(
+                $"<b>{nombreMiEquipo}  {golesFavor} - {golesContra}  {RivalActual}</b>\n\n" +
+                $"<size=80%><color=#9AA4B8>Oportunidades</color>  {oportunidades}     " +
+                $"<color=#9AA4B8>Goles tuyos</color>  {oportunidadesAprovechadas}     " +
+                $"<color=#9AA4B8>Stamina</color>  {recursos.Estamina:0}%</size>");
             return;
         }
 
@@ -615,6 +642,7 @@ public class MatchCore : MonoBehaviour
 
         fase = Fase.PreviaJugada;
         tipoJugadaActual = tipoJugada;
+        if (!origenContinuacion.HasValue) oportunidades++;
         tiempoDetenido = 0f;
         SetVisibilidadCronologia(false);
         EsconderElementosFisicos();
@@ -630,9 +658,11 @@ public class MatchCore : MonoBehaviour
             if (tituloPausa != null)
                 tituloPausa.text = origenContinuacion.HasValue ? "¡SIGUE EL ATAQUE, REMATA!" : "¡TIRO AL ARCO!";
             Vector2 ancla = anclaCanchaJugada.position;
-            Vector2 origen = origenContinuacion ?? new Vector2(Random.Range(-2.2f, 2.2f), Random.Range(0.1f, 2.15f));
-            origen.x = Mathf.Clamp(origen.x, -2.7f, 2.7f);
-            origen.y = Mathf.Clamp(origen.y, -1.5f, 3.65f);
+            // siempre cerca del area, tambien el remate que sigue a un regate o pase
+            Vector2 origen = origenContinuacion ??
+                new Vector2(Random.Range(-zonaTiroAncho, zonaTiroAncho), Random.Range(zonaTiroY.x, zonaTiroY.y));
+            origen.x = Mathf.Clamp(origen.x, -zonaTiroAncho - 0.4f, zonaTiroAncho + 0.4f);
+            origen.y = Mathf.Clamp(origen.y, zonaTiroY.x, zonaTiroY.y);
             Vector2 posBalon = ancla + origen;
             ballInput.gameObject.SetActive(true);
             ballInput.modoDribbling = false;
@@ -644,13 +674,19 @@ public class MatchCore : MonoBehaviour
             if(tr != null) { tr.enabled = true; tr.Clear(); }
 
             InstanciarRival(arqueroPrefab, ancla + new Vector2(Random.Range(-0.5f, 0.5f), limiteAlto - 0.05f));
-            int numBarrera = Random.Range(0, 4);
-            float alturaBarrera = Mathf.Lerp(origen.y, limiteAlto, Random.Range(0.35f, 0.62f));
-            float centroBarrera = Mathf.Lerp(origen.x, 0f, 0.5f) + Random.Range(-0.65f, 0.65f);
+            // los defensores tapan solo un lado del arco y quedan a distancia:
+            // siempre hay un lado libre (o el globo)
+            int numBarrera = origen.y > 3.0f ? Random.Range(0, 2) : Random.Range(1, 4);
+            float ladoTapado = Random.value < 0.5f ? -1f : 1f;
             for (int i = 0; i < numBarrera; i++)
             {
-                float x = centroBarrera + (i - (numBarrera - 1) * 0.5f) * 0.85f;
-                InstanciarRival(barreraPrefab, ancla + new Vector2(x, alturaBarrera + Random.Range(-0.25f, 0.25f)));
+                float reparto = numBarrera == 1 ? Random.value : i / (numBarrera - 1f);
+                Vector2 puntoArco = new Vector2(ladoTapado * Mathf.Lerp(0.1f, 0.7f, reparto), limiteAlto);
+                Vector2 haciaArco = (puntoArco - origen).normalized;
+                float distancia = Random.Range(distanciaBarrera.x, distanciaBarrera.y);
+                Vector2 pos = origen + haciaArco * distancia + new Vector2(Random.Range(-0.12f, 0.12f), 0f);
+                pos.y = Mathf.Min(pos.y, limiteAlto - 0.7f);
+                InstanciarRival(barreraPrefab, ancla + pos);
             }
         }
         else if (tipoJugada == TipoJugada.Regate)
@@ -684,9 +720,11 @@ public class MatchCore : MonoBehaviour
             if (checkpointRegate != null)
             {
                 checkpointRegate.SetActive(true);
-                float alturaMeta = Mathf.Min(posBalon.y + yAcumulado, anclaCanchaJugada.position.y + 3.0f);
+                // la meta siempre queda en el ultimo tercio
+                float alturaMeta = Mathf.Clamp(posBalon.y + yAcumulado,
+                    anclaCanchaJugada.position.y + metaRegateY.x, anclaCanchaJugada.position.y + metaRegateY.y);
                 checkpointRegate.transform.position = new Vector3(anclaCanchaJugada.position.x, alturaMeta, -2f);
-                if (formacionesVisuales != null) checkpointRegate.transform.localScale = new Vector3(formacionesVisuales.anchoMediaCancha * 2f, 0.4f, 1f); 
+                if (formacionesVisuales != null && vistaMetaRegate != null) vistaMetaRegate.CambiarAncho(formacionesVisuales.anchoMediaCancha * 2f);
             }
         }
         else
@@ -708,7 +746,25 @@ public class MatchCore : MonoBehaviour
             jugadaEspecialActiva.Preparar(ballInput, atributos);
         }
 
+        AplicarDificultadRonda();
         if (panelDecision != null) panelDecision.SetActive(true);
+    }
+
+    private void AplicarDificultadRonda()
+    {
+        int i = Mathf.Clamp(ronda, 0, 2);
+        float factor = velocidadRivalPorRonda.Length > i ? velocidadRivalPorRonda[i] : 1f;
+        float reaccion = reaccionArqueroPorRonda.Length > i ? reaccionArqueroPorRonda[i] : 0.25f;
+        float tope = ballInput.modoDribbling
+            ? ballInput.velocidadDribbling * ballInput.multiplicadorVelocidad * topeVelocidadRegate
+            : float.PositiveInfinity;
+
+        List<DefenderAI> rivales = new List<DefenderAI>();
+        foreach (GameObject clon in defensoresClonados)
+            if (clon != null) rivales.AddRange(clon.GetComponentsInChildren<DefenderAI>(true));
+        if (jugadaEspecialActiva != null)
+            rivales.AddRange(jugadaEspecialActiva.GetComponentsInChildren<DefenderAI>(true));
+        foreach (DefenderAI rival in rivales) rival.AplicarDificultad(factor, reaccion, tope);
     }
 
     private DefenderAI InstanciarRival(DefenderAI prefab, Vector2 posicion)
@@ -810,9 +866,11 @@ public class MatchCore : MonoBehaviour
         else
             mensaje = "Eliminado del torneo";
 
+        bool campeon = gano && !PuedeAvanzar;
         string detalle = $"{rondas[ronda]}\n{nombreMiEquipo} {golesFavor} - {golesContra} {RivalActual}\n{desempate}{mensaje}";
-        gestorFasesUI.MostrarResultado(detalle, PuedeAvanzar ? "Siguiente partido" : "Volver al inicio",
-            recursos, PuedeAvanzar);
+        gestorFasesUI.MostrarResultado(gano, campeon, detalle,
+            PuedeAvanzar ? "Siguiente partido" : "Volver al inicio", recursos, PuedeAvanzar);
+        if (campeon) EventManager.TriggerCampeon();
     }
 
     public void ContinuarDesdeResultado()
@@ -911,6 +969,7 @@ public class MatchCore : MonoBehaviour
         switch (resultado)
         {
             case ResultadoJugada.Gol:
+                oportunidadesAprovechadas++;
                 ReproducirSonido(audioGol);
                 golesFavor++;
                 ActualizarMarcador();
@@ -952,13 +1011,14 @@ public class MatchCore : MonoBehaviour
 
     private void ActualizarBotonesUI(Button botonActivo)
     {
-        Color colorApagado = Color.white;
-        Color colorEncendido = new Color(0.7f, 0.7f, 0.7f, 1f);
-
-        if (botonBajo != null) botonBajo.image.color = colorApagado;
-        if (botonNormal != null) botonNormal.image.color = colorApagado;
-        if (botonAlto != null) botonAlto.image.color = colorApagado;
-        if (botonActivo != null) botonActivo.image.color = colorEncendido;
+        foreach (Button boton in new[] { botonBajo, botonNormal, botonAlto })
+        {
+            if (boton == null) continue;
+            bool activo = boton == botonActivo;
+            boton.image.color = activo ? new Color(1f, 0.83f, 0.3f) : new Color(0.18f, 0.24f, 0.36f);
+            TMP_Text texto = boton.GetComponentInChildren<TMP_Text>();
+            if (texto != null) texto.color = activo ? new Color(0.08f, 0.1f, 0.16f) : Color.white;
+        }
     }
 
     public void SetModoBajo() 

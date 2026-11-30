@@ -6,6 +6,12 @@ public class BallPhysics : MonoBehaviour
     private const float Gravedad = 9.8f;
     private const float AlturaDefensor = 0.35f;
 
+    [Header("Globo")]
+    [Tooltip("Gravedad mientras vuela: mas baja = el globo se ve mas tiempo en el aire.")]
+    [SerializeField, Min(1f)] private float gravedadGlobo = 6.5f;
+    [Tooltip("Cuanto frena el avance un globo completo (0.25 = 25% menos).")]
+    [SerializeField, Range(0f, 0.6f)] private float frenoGlobo = 0.25f;
+
     public float Altura { get; private set; }
     public float VelocidadVertical { get; private set; }
     public float Efecto { get; private set; }
@@ -63,7 +69,9 @@ public class BallPhysics : MonoBehaviour
             : 1f;
         // Reducir impulso y freno en la misma proporción conserva el alcance de la guía.
         rb.linearDamping = amortiguacionBase * ritmo;
-        rb.AddForce(impulso * ritmo, ForceMode2D.Impulse);
+        // el globo sale mas suave para que se alcance a seguir
+        float freno = 1f - frenoGlobo * Mathf.Clamp01(elevacion);
+        rb.AddForce(impulso * ritmo * freno, ForceMode2D.Impulse);
 
         float potencia = Mathf.InverseLerp(2f, 12f, impulso.magnitude);
         VelocidadVertical = impulso.sqrMagnitude < 0.25f ? 0f :
@@ -95,11 +103,29 @@ public class BallPhysics : MonoBehaviour
         if (Altura > 0f || VelocidadVertical > 0f)
         {
             float paso = Time.fixedDeltaTime;
-            Altura = Mathf.Max(0f, Altura + VelocidadVertical * paso - 0.5f * Gravedad * paso * paso);
-            VelocidadVertical -= Gravedad * paso;
+            Altura = Mathf.Max(0f, Altura + VelocidadVertical * paso - 0.5f * gravedadGlobo * paso * paso);
+            VelocidadVertical -= gravedadGlobo * paso;
             if (Altura == 0f)
                 VelocidadVertical = VelocidadVertical < -1.8f ? -VelocidadVertical * 0.3f : 0f;
         }
+    }
+
+    // donde toca el suelo por primera vez (mismos pasos que FixedUpdate, sin choques)
+    public Vector2 PredecirCaida()
+    {
+        Vector2 p = rb.position;
+        Vector2 v = rb.linearVelocity;
+        float h = Altura, vz = VelocidadVertical, dt = Time.fixedDeltaTime;
+        for (int i = 0; i < 400 && (h > 0f || vz > 0f); i++)
+        {
+            if (v.sqrMagnitude > 0.25f && Efecto != 0f)
+                v += new Vector2(v.y, -v.x) * Efecto * 0.9f * dt;
+            v *= 1f / (1f + dt * rb.linearDamping);
+            p += v * dt;
+            h = Mathf.Max(0f, h + vz * dt - 0.5f * gravedadGlobo * dt * dt);
+            vz -= gravedadGlobo * dt;
+        }
+        return p;
     }
 
     public bool EstaElevadaSobreDefensor(bool arquero = false) => Altura > (arquero ? 0.9f : AlturaDefensor);

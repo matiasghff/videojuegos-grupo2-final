@@ -23,6 +23,8 @@ public class IndicadorTiro : MonoBehaviour
     public int segmentosAnillo = 48;
 
     [Header("Guia")]
+    [Tooltip("Linea punteada de hasta donde llega. Apagada: ayudaba demasiado a medir la fuerza.")]
+    public bool mostrarGuia = false;
     public float largoGuiaMaximo = 3f;
     public float grosorGuia = 0.02f;
 
@@ -81,7 +83,8 @@ public class IndicadorTiro : MonoBehaviour
         }
 
         // guia punteada: hasta donde llegaria con el roce (d = v0 / damping)
-        if (guia != null)
+        if (guia != null) guia.enabled = mostrarGuia;
+        if (guia != null && mostrarGuia)
         {
             float masa = rbPelota != null ? rbPelota.mass : 1f;
             float roce = rbPelota != null ? Mathf.Max(0.2f, rbPelota.linearDamping) : 1.5f;
@@ -109,7 +112,7 @@ public class IndicadorTiro : MonoBehaviour
         if (cuerpo != null) cuerpo.enabled = ver;
         if (punta != null) punta.enabled = ver;
         if (anillo != null) anillo.enabled = ver;
-        if (guia != null) guia.enabled = ver;
+        if (guia != null) guia.enabled = ver && mostrarGuia;
     }
 
     public static Gradient GradienteBase()

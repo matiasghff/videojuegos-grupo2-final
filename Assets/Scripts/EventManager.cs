@@ -12,6 +12,7 @@ public class EventManager : MonoBehaviour
     public static event Action OnBalonPerdido; 
     public static event Action OnPaseExitoso; 
     public static event Action OnRegateExitoso; 
+    public static event Action OnCampeon;
 
     // Métodos originales (Mantenidos por compatibilidad con el trabajo de tus compañeros)
     public static void TriggerPlayerStartedAiming() => OnPlayerStartedAiming?.Invoke();
@@ -21,6 +22,7 @@ public class EventManager : MonoBehaviour
     public static void TriggerBalonPerdido() => OnBalonPerdido?.Invoke();
     public static void TriggerPaseExitoso() => OnPaseExitoso?.Invoke();
     public static void TriggerRegateExitoso() => OnRegateExitoso?.Invoke();
+    public static void TriggerCampeon() => OnCampeon?.Invoke();
 
     // Métodos actualizados para GoalZone, DefenderAI y MatchCore
     public static void TriggerOnGolAnotado()

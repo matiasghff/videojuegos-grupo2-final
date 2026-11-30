@@ -7,7 +7,7 @@
 
 ## Integración en SampleScene
 
-`AudioJuego` está conectado en la escena principal. En el menú suena la música; al iniciar un partido se suma el ambiente del estadio. El botón **Música: sí/no** silencia solo la pista musical y recuerda la preferencia al volver a abrir el juego.
+`AudioJuego` está conectado en la escena principal. En el menú suena la música; al iniciar un partido se suma el ambiente del estadio. Abajo a la izquierda hay dos sliders, uno para la música y otro para los sonidos; el juego recuerda el volumen al volver a abrirlo.
 
 Los volúmenes se ajustan en el Inspector del prefab.
 
