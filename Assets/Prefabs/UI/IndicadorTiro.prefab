@@ -58,7 +58,7 @@ LineRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: d07cc8878685c6b4db197749b196a940, type: 2}
+  - {fileID: 2100000, guid: 996749cb950e34973bc32fd1802526b0, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -135,7 +135,7 @@ LineRenderer:
     numCornerVertices: 2
     numCapVertices: 0
     alignment: 0
-    textureMode: 0
+    textureMode: 1
     textureScale: {x: 1, y: 1}
     shadowBias: 0.5
     generateLightingData: 0
@@ -204,7 +204,6 @@ MonoBehaviour:
   segmentosAnillo: 48
   largoGuiaMaximo: 3
   grosorGuia: 0.02
-  puntosPorUnidad: 3
   colorPorFuerza:
     serializedVersion: 2
     key0: {r: 1, g: 1, b: 1, a: 0.85}

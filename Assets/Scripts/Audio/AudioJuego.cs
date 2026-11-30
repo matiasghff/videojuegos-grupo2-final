@@ -7,6 +7,8 @@ using UnityEngine;
 public class AudioJuego : MonoBehaviour
 {
     public static AudioJuego Instancia { get; private set; }
+    public bool MusicaEncendida { get; private set; } = true;
+    private const string PreferenciaMusica = "UltimaJugada.Musica";
 
     [Header("Fuentes")]
     public AudioSource fuenteMusica;
@@ -49,6 +51,8 @@ public class AudioJuego : MonoBehaviour
         Preparar(fuenteMusica, musica, true);
         Preparar(fuenteAmbiente, ambiente, true);
         Preparar(fuenteEfectos, null, false);
+        MusicaEncendida = PlayerPrefs.GetInt(PreferenciaMusica, 1) != 0;
+        if (fuenteMusica != null) fuenteMusica.mute = !MusicaEncendida;
         AplicarVolumen();
         if (fuenteMusica != null && musica != null) fuenteMusica.Play();
         if (fuenteAmbiente != null && ambiente != null) fuenteAmbiente.Play();
@@ -103,9 +107,9 @@ public class AudioJuego : MonoBehaviour
 
     public void SetMusica(bool encendida)
     {
-        if (fuenteMusica == null) return;
-        if (encendida && !fuenteMusica.isPlaying) fuenteMusica.Play();
-        if (!encendida) fuenteMusica.Pause();
+        MusicaEncendida = encendida;
+        if (fuenteMusica != null) fuenteMusica.mute = !encendida;
+        PlayerPrefs.SetInt(PreferenciaMusica, encendida ? 1 : 0);
     }
 
     private void AlGol()

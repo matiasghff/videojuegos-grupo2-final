@@ -51,9 +51,12 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::JugadaPreparada
   tipo: 2
   titulo: TIRO LIBRE!
+  llegada: 0
   iniciosPelota:
   - {fileID: 655844463323684038}
-  receptor: {fileID: 3189910914492448770, guid: 5130c6660f64d5c45905ac3eb7bf0efe, type: 3}
+  receptor: {fileID: 0}
+  receptorAlternativo: {fileID: 0}
+  receptorVision: {fileID: 0}
 --- !u!1 &2152820931970382492
 GameObject:
   m_ObjectHideFlags: 0

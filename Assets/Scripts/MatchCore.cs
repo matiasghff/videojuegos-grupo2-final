@@ -18,12 +18,13 @@ public class MatchCore : MonoBehaviour
     private const float SegundosPorMinuto = 0.5f;
     private const int ProbabilidadMinima = 40;
     private const int PenalizacionPorFallo = 15;
+    private const int ProbabilidadRemateTrasExito = 85;
 
     [Header("UI General")]
     public TextMeshProUGUI textoNarrativo;
     public TextMeshProUGUI textoMarcadorHUD;
     public ScrollRect scrollRelatoRect;
-    public GameObject panelNarrativo;
+    [SerializeField] private CanvasGroup visibilidadRelato;
     public GameObject panelDecision;
     public TextMeshProUGUI tituloPausa;
     [SerializeField] private TextMeshProUGUI textoRitmo;
@@ -40,11 +41,13 @@ public class MatchCore : MonoBehaviour
 
     [Header("Escenario y Físicas")]
     public BallInput ballInput;
-    public GameObject defensorPrefab;
+    [SerializeField] private DefenderAI defensorPrefab;
+    [SerializeField] private DefenderAI arqueroPrefab;
+    [SerializeField] private DefenderAI barreraPrefab;
     public GameObject checkpointRegate; 
-    [SerializeField] private JugadaEspecial prefabPase;
+    [SerializeField] private JugadaEspecial[] variantesPase;
     [SerializeField] private JugadaEspecial prefabPelotaParada;
-    [SerializeField] private JugadaEspecial prefabCorner;
+    [SerializeField] private JugadaEspecial[] variantesCorner;
 
     [Header("Anclas de Posición")]
     public Transform anclaCanchaCronologia; 
@@ -77,6 +80,7 @@ public class MatchCore : MonoBehaviour
     public AudioClip audioRegateExitoso;
     public AudioClip audioFallo;
     public AudioClip audioClickBoton;
+    [SerializeField] private TextMeshProUGUI textoMusica;
     
     private AudioSource audioSource;
     private GameObject canchaContenedor; 
@@ -100,17 +104,16 @@ public class MatchCore : MonoBehaviour
     private float segundosAcumulados;
     private int ritmo = 1;
     private int probabilidadIntervencion = 100;
-    private bool ataqueTrasRegate;
+    private JugadaEspecial ultimoPase;
+    private JugadaEspecial ultimoCorner;
     private TipoJugada tipoJugadaActual;
     private JugadaEspecial jugadaEspecialActiva;
 
     private bool PuedeAvanzar => ganoRonda && ronda < rondas.Length - 1;
     private string RivalActual => ronda == 0 ? nombreRival : ronda == 1 ? rivalSemifinal : rivalFinal;
 
-    private bool balonEnMovimiento = false;
     private float tiempoDetenido = 0f;
 
-    public GameObject defensorSecundario; // Legado
     private List<GameObject> defensoresClonados = new List<GameObject>();
 
     private string[] textosFalloNeutral = {
@@ -155,6 +158,25 @@ public class MatchCore : MonoBehaviour
         if (panelInicio != null) panelInicio.SetActive(true);
         if (formacionesVisuales != null) formacionesVisuales.MostrarFichas(false);
         AudioJuego.Instancia?.ModoMenu();
+        ActualizarTextoMusica();
+    }
+
+    public void AlternarMusica()
+    {
+        AudioJuego audio = AudioJuego.Instancia;
+        if (audio == null)
+        {
+            Debug.LogError("Falta el prefab AudioJuego en la escena.", this);
+            return;
+        }
+        audio.SetMusica(!audio.MusicaEncendida);
+        ActualizarTextoMusica();
+    }
+
+    private void ActualizarTextoMusica()
+    {
+        if (textoMusica != null && AudioJuego.Instancia != null)
+            textoMusica.text = AudioJuego.Instancia.MusicaEncendida ? "Música: sí" : "Música: no";
     }
 
     public void BotonEmpezarPartido()
@@ -176,7 +198,6 @@ public class MatchCore : MonoBehaviour
         segundosAcumulados = 0f;
         ritmo = 1;
         probabilidadIntervencion = 100;
-        ataqueTrasRegate = false;
         ActualizarTextoRitmo();
         historialCompleto = "";
         gestorFasesUI.OcultarPaneles();
@@ -207,7 +228,7 @@ public class MatchCore : MonoBehaviour
             ActualizarReloj(Time.deltaTime);
         else if (fase == Fase.Jugada && ballInput != null && ballInput.gameObject.activeInHierarchy)
         {
-            if (anclaCanchaJugada == null) return;
+            if (anclaCanchaJugada == null || !ballInput.jugadaIniciada) return;
             
             Vector2 pos = ballInput.transform.position;
             Rigidbody2D rb = ballInput.GetComponent<Rigidbody2D>();
@@ -215,23 +236,23 @@ public class MatchCore : MonoBehaviour
             float xRelativo = pos.x - anclaCanchaJugada.position.x;
             float yRelativo = pos.y - anclaCanchaJugada.position.y;
 
-            if (xRelativo < -3.0f || xRelativo > 3.0f)
+            if (Mathf.Abs(xRelativo) > limiteAncho)
             {
                 EventManager.TriggerOnBalonPerdido(); 
                 return;
             }
             
-            if (yRelativo < -4.5f)
+            if (yRelativo < -limiteAlto)
             {
                 EventManager.TriggerOnBalonPerdido();
                 return;
             }
 
-            if (yRelativo > 4.5f)
+            if (yRelativo > limiteAlto)
             {
                 if (xRelativo > -0.8f && xRelativo < 0.8f)
                 {
-                    if (yRelativo > 5.2f) EventManager.TriggerOnBalonPerdido();
+                    if (yRelativo > limiteAlto + 0.7f) EventManager.TriggerOnBalonPerdido();
                 }
                 else
                 {
@@ -242,10 +263,7 @@ public class MatchCore : MonoBehaviour
 
             if (rb != null)
             {
-                if (rb.linearVelocity.magnitude > 1.5f) balonEnMovimiento = true;
-
-                bool yaPateo = !ballInput.modoDribbling && ballInput.jugadaIniciada;
-                if ((balonEnMovimiento || yaPateo) && rb.linearVelocity.magnitude < 0.2f)
+                if (!ballInput.modoDribbling && rb.linearVelocity.sqrMagnitude < 0.04f)
                 {
                     tiempoDetenido += Time.deltaTime;
                     if (tiempoDetenido > 0.5f)
@@ -331,6 +349,7 @@ public class MatchCore : MonoBehaviour
         EventManager.OnGolAnotado += EventoGol;
         EventManager.OnBalonPerdido += EventoFallo; 
         EventManager.OnBallStolen += EventoRobo;
+        EventManager.OnAtajada += EventoAtajada;
         EventManager.OnRegateExitoso += EventoRegate;
         EventManager.OnPaseExitoso += EventoPase;
     }
@@ -340,6 +359,7 @@ public class MatchCore : MonoBehaviour
         EventManager.OnGolAnotado -= EventoGol;
         EventManager.OnBalonPerdido -= EventoFallo;
         EventManager.OnBallStolen -= EventoRobo;
+        EventManager.OnAtajada -= EventoAtajada;
         EventManager.OnRegateExitoso -= EventoRegate;
         EventManager.OnPaseExitoso -= EventoPase;
     }
@@ -405,14 +425,9 @@ public class MatchCore : MonoBehaviour
 
     private void SetVisibilidadCronologia(bool visible)
     {
-        if (panelNarrativo != null)
-        {
-            CanvasGroup cg = panelNarrativo.GetComponent<CanvasGroup>();
-            if (cg == null) cg = panelNarrativo.AddComponent<CanvasGroup>();
-            cg.alpha = visible ? 1f : 0f;
-            cg.interactable = visible;
-            cg.blocksRaycasts = visible;
-        }
+        visibilidadRelato.alpha = visible ? 1f : 0f;
+        visibilidadRelato.interactable = visible;
+        visibilidadRelato.blocksRaycasts = visible;
     }
 
     private void DesplazarCanchaYCamara(GameObject camaraActiva, Transform anclaDestino)
@@ -440,6 +455,8 @@ public class MatchCore : MonoBehaviour
             ballInput.multiplicadorPrecision = 1f;
             ballInput.multiplicadorVelocidad = 1f;
             ballInput.tipoGolpeo = TipoGolpeo.Tiro;
+            ballInput.Llegada = LlegadaBalon.Quieto;
+            ballInput.DesplazamientoEntrada = Vector2.zero;
             ballInput.enabled = false;
             ballInput.gameObject.SetActive(false); 
         }
@@ -460,8 +477,6 @@ public class MatchCore : MonoBehaviour
             jugadaEspecialActiva = null;
         }
 
-        if (defensorPrefab != null) defensorPrefab.SetActive(false);
-        if (defensorSecundario != null) defensorSecundario.SetActive(false);
         if (checkpointRegate != null) checkpointRegate.SetActive(false);
     }
 
@@ -562,16 +577,9 @@ public class MatchCore : MonoBehaviour
         if (minutosDesdeOportunidad >= intervaloActual)
         {
             minutosDesdeOportunidad = 0;
-            bool ofensiva = ataqueTrasRegate;
-            ataqueTrasRegate = false;
-            if (HayOportunidad(Random.Range(0, 100), ofensiva))
+            if (Random.Range(0, 100) < probabilidadIntervencion)
             {
-                PrepararJugadaInteractiva(ElegirJugada(ofensiva));
-                return;
-            }
-            if (ofensiva)
-            {
-                RegistrarEvento($"Minuto {minutoActual}': El rival recupera el balón y corta el ataque.");
+                PrepararJugadaInteractiva(ElegirJugada());
                 return;
             }
         }
@@ -579,25 +587,27 @@ public class MatchCore : MonoBehaviour
         if (minutoActual % 3 == 0) GenerarEventoAutonomo();
     }
 
-    private bool HayOportunidad(int tirada, bool ofensiva)
+    private TipoJugada ElegirJugada()
     {
-        int probabilidad = ofensiva ? probabilidadIntervencion * 9 / 10 : probabilidadIntervencion;
-        return tirada < probabilidad;
-    }
-
-    private TipoJugada ElegirJugada(bool ofensiva)
-    {
-        var opciones = new List<TipoJugada> { TipoJugada.Tiro };
-        if (!ofensiva) opciones.Add(TipoJugada.Regate);
-        if (prefabPase != null) opciones.Add(TipoJugada.Pase);
+        var opciones = new List<TipoJugada> { TipoJugada.Tiro, TipoJugada.Regate };
+        if (variantesPase != null && variantesPase.Length > 0) opciones.Add(TipoJugada.Pase);
         if (prefabPelotaParada != null) opciones.Add(TipoJugada.TiroLibre);
-        if (prefabCorner != null) opciones.Add(TipoJugada.Corner);
+        if (variantesCorner != null && variantesCorner.Length > 0) opciones.Add(TipoJugada.Corner);
         return opciones[Random.Range(0, opciones.Count)];
     }
 
-    private void PrepararJugadaInteractiva(TipoJugada tipoJugada)
+    private static JugadaEspecial ElegirVariante(JugadaEspecial[] variantes, ref JugadaEspecial anterior)
     {
-        if (anclaCanchaJugada == null || ballInput == null || defensorPrefab == null)
+        int indiceAnterior = System.Array.IndexOf(variantes, anterior);
+        int indice = Random.Range(0, variantes.Length - (indiceAnterior >= 0 && variantes.Length > 1 ? 1 : 0));
+        if (variantes.Length > 1 && indiceAnterior >= 0 && indice >= indiceAnterior) indice++;
+        return anterior = variantes[indice];
+    }
+
+    private void PrepararJugadaInteractiva(TipoJugada tipoJugada, Vector2? origenContinuacion = null)
+    {
+        if (anclaCanchaJugada == null || ballInput == null ||
+            defensorPrefab == null || arqueroPrefab == null || barreraPrefab == null)
         {
             Debug.LogError("Falta configurar la cancha, el balón o el defensor en GameManager.", this);
             return;
@@ -605,7 +615,6 @@ public class MatchCore : MonoBehaviour
 
         fase = Fase.PreviaJugada;
         tipoJugadaActual = tipoJugada;
-        balonEnMovimiento = false;
         tiempoDetenido = 0f;
         SetVisibilidadCronologia(false);
         EsconderElementosFisicos();
@@ -617,45 +626,31 @@ public class MatchCore : MonoBehaviour
 
         if (tipoJugada == TipoJugada.Tiro)
         {
-            if (tituloPausa != null) tituloPausa.text = "¡TIRO AL ARCO!";
             DesplazarCanchaYCamara(camaraAreaRival, anclaCanchaJugada);
-
-            Vector2 posBalon = new Vector2(
-                anclaCanchaJugada.position.x + Random.Range(-2.0f, 2.0f), 
-                anclaCanchaJugada.position.y + Random.Range(-1.5f, 0.5f)
-            );
-
+            if (tituloPausa != null)
+                tituloPausa.text = origenContinuacion.HasValue ? "¡SIGUE EL ATAQUE, REMATA!" : "¡TIRO AL ARCO!";
+            Vector2 ancla = anclaCanchaJugada.position;
+            Vector2 origen = origenContinuacion ?? new Vector2(Random.Range(-2.2f, 2.2f), Random.Range(0.1f, 2.15f));
+            origen.x = Mathf.Clamp(origen.x, -2.7f, 2.7f);
+            origen.y = Mathf.Clamp(origen.y, -1.5f, 3.65f);
+            Vector2 posBalon = ancla + origen;
             ballInput.gameObject.SetActive(true);
             ballInput.modoDribbling = false;
+            ballInput.Llegada = origenContinuacion.HasValue ? LlegadaBalon.Rodando : LlegadaBalon.Quieto;
+            ballInput.DesplazamientoEntrada = origenContinuacion.HasValue ? new Vector2(0f, -0.75f) : Vector2.zero;
             ballInput.transform.position = posBalon;
+            ballInput.GetComponent<Rigidbody2D>().position = posBalon;
             TrailRenderer tr = ballInput.GetComponent<TrailRenderer>();
             if(tr != null) { tr.enabled = true; tr.Clear(); }
 
-            // 1. Clonar Arquero (Se mueve en la línea)
-            GameObject arquero = Instantiate(defensorPrefab);
-            arquero.SetActive(true);
-            arquero.transform.position = new Vector2(anclaCanchaJugada.position.x + Random.Range(-0.6f, 0.6f), anclaCanchaJugada.position.y + 4.45f);
-            
-            DefenderAI aiArquero = arquero.GetComponent<DefenderAI>();
-            if (aiArquero != null) { aiArquero.enabled = true; aiArquero.esArquero = true; }
-            defensoresClonados.Add(arquero);
-            
-            // 2. Clonar Barrera Estática (1 a 3 defensores inamovibles)
-            int numBarrera = Random.Range(1, 4);
+            InstanciarRival(arqueroPrefab, ancla + new Vector2(Random.Range(-0.5f, 0.5f), limiteAlto - 0.05f));
+            int numBarrera = Random.Range(0, 4);
+            float alturaBarrera = Mathf.Lerp(origen.y, limiteAlto, Random.Range(0.35f, 0.62f));
+            float centroBarrera = Mathf.Lerp(origen.x, 0f, 0.5f) + Random.Range(-0.65f, 0.65f);
             for (int i = 0; i < numBarrera; i++)
             {
-                GameObject barrera = Instantiate(defensorPrefab);
-                barrera.SetActive(true);
-                
-                float offsetX = Random.Range(-1.5f, 1.5f);
-                float offsetY = Random.Range(1.8f, 3.2f);
-                barrera.transform.position = new Vector2(posBalon.x + offsetX, posBalon.y + offsetY);
-                
-                // Apagamos la IA para que funcionen solo como postes de barrera física
-                DefenderAI aiBarrera = barrera.GetComponent<DefenderAI>();
-                if (aiBarrera != null) aiBarrera.enabled = false;
-                
-                defensoresClonados.Add(barrera);
+                float x = centroBarrera + (i - (numBarrera - 1) * 0.5f) * 0.85f;
+                InstanciarRival(barreraPrefab, ancla + new Vector2(x, alturaBarrera + Random.Range(-0.25f, 0.25f)));
             }
         }
         else if (tipoJugada == TipoJugada.Regate)
@@ -679,23 +674,10 @@ public class MatchCore : MonoBehaviour
             
             for (int i = 0; i < numDefensores; i++)
             {
-                GameObject def = Instantiate(defensorPrefab);
-                def.SetActive(true);
-                
                 float xDefensa = anclaCanchaJugada.position.x + Random.Range(-2.2f, 2.2f);
-                def.transform.position = new Vector2(xDefensa, posBalon.y + yAcumulado);
-                
-                DefenderAI aiDefensa = def.GetComponent<DefenderAI>();
-                if (aiDefensa != null) 
-                { 
-                    aiDefensa.enabled = true; 
-                    aiDefensa.esArquero = false;
-                    
-                    // FUERZA BRUTA: La velocidad del defensa siempre será entre un 65% y un 85% de TU velocidad.
-                    aiDefensa.velocidadBase = ballInput.velocidadDribbling * Random.Range(0.65f, 0.85f);
-                }
-                
-                defensoresClonados.Add(def);
+                float yDefensa = Mathf.Min(posBalon.y + yAcumulado, anclaCanchaJugada.position.y + 2.7f);
+                DefenderAI defensor = InstanciarRival(defensorPrefab, new Vector2(xDefensa, yDefensa));
+                defensor.velocidadBase = ballInput.velocidadDribbling * Random.Range(0.65f, 0.85f);
                 yAcumulado += Random.Range(1.5f, 2.5f); // Siguiente defensa más arriba
             }
 
@@ -709,15 +691,16 @@ public class MatchCore : MonoBehaviour
         }
         else
         {
-            bool esPase = tipoJugada == TipoJugada.Pase;
             JugadaEspecial prefab = tipoJugada switch
             {
-                TipoJugada.Pase => prefabPase,
+                TipoJugada.Pase => ElegirVariante(variantesPase, ref ultimoPase),
                 TipoJugada.TiroLibre => prefabPelotaParada,
-                _ => prefabCorner
+                _ => ElegirVariante(variantesCorner, ref ultimoCorner)
             };
+            JugadaPreparada preparada = prefab as JugadaPreparada;
             if (tituloPausa != null)
-                tituloPausa.text = prefab is JugadaPreparada preparada ? preparada.titulo : "¡PELOTA PARADA!";
+                tituloPausa.text = preparada != null ? preparada.titulo : "¡PELOTA PARADA!";
+            bool esPase = tipoJugada == TipoJugada.Pase && preparada != null && preparada.tipo == TipoGolpeo.Pase;
             DesplazarCanchaYCamara(esPase ? camaraMedioCampo : camaraAreaRival, anclaCanchaJugada);
             ballInput.modoDribbling = false;
             ballInput.gameObject.SetActive(true);
@@ -726,6 +709,13 @@ public class MatchCore : MonoBehaviour
         }
 
         if (panelDecision != null) panelDecision.SetActive(true);
+    }
+
+    private DefenderAI InstanciarRival(DefenderAI prefab, Vector2 posicion)
+    {
+        DefenderAI rival = Instantiate(prefab, posicion, Quaternion.identity);
+        defensoresClonados.Add(rival.gameObject);
+        return rival;
     }
 
     private void AplicarAtributosAlBalon(AtributosCancha atributos)
@@ -745,6 +735,7 @@ public class MatchCore : MonoBehaviour
         {
             ballInput.ResetearEstadoInput();
             ballInput.enabled = true; 
+            ballInput.IniciarLlegada();
         }
         fase = Fase.Jugada;
     }
@@ -862,7 +853,8 @@ public class MatchCore : MonoBehaviour
 
     private void EventoGol()
     {
-        if (tipoJugadaActual == TipoJugada.Tiro || tipoJugadaActual == TipoJugada.TiroLibre || tipoJugadaActual == TipoJugada.Corner)
+        if (tipoJugadaActual == TipoJugada.Tiro || tipoJugadaActual == TipoJugada.TiroLibre || tipoJugadaActual == TipoJugada.Corner ||
+            (tipoJugadaActual == TipoJugada.Pase && ballInput.tipoGolpeo == TipoGolpeo.Ataque))
             ResolverJugada("¡GOOOOOOOOL! Extraordinaria resolución de cara al arco rival.", ResultadoJugada.Gol);
     }
 
@@ -878,16 +870,34 @@ public class MatchCore : MonoBehaviour
             ResolverJugada("¡Tremenda gambeta! Rompiste las líneas defensivas.", ResultadoJugada.Regate);
     }
 
-    private void EventoFallo() => ResolverJugada("Perdimos la oportunidad de ataque.", ResultadoJugada.Fallo);
-    private void EventoRobo() => ResolverJugada("¡Muralla defensiva! Nos arrebatan el balón.", ResultadoJugada.Fallo);
+    private void EventoFallo()
+    {
+        if (fase != Fase.Jugada) return;
+        ResolverJugada(tiempoDetenido > 0.5f ? "El balón se quedó corto." :
+            ballInput.jugadaIniciada ? "El balón salió de la cancha." : "No alcanzaste a golpear el balón.",
+            ResultadoJugada.Fallo);
+    }
 
-    private void ResolverJugada(string mensaje, ResultadoJugada resultado)
+    private void EventoRobo()
+    {
+        bool despeje = tipoJugadaActual == TipoJugada.Corner;
+        ResolverJugada(despeje ? "La defensa despejó el centro." : "¡Muralla defensiva! Nos arrebatan el balón.",
+            ResultadoJugada.Fallo, despeje);
+    }
+
+    private void EventoAtajada() => ResolverJugada("El arquero atrapó el balón.", ResultadoJugada.Fallo);
+
+    private void ResolverJugada(string mensaje, ResultadoJugada resultado, bool mostrarDespeje = false)
     {
         if (fase != Fase.Jugada) return;
         fase = Fase.ResolviendoJugada;
         if (ballInput != null)
         {
             ballInput.enabled = false;
+            Rigidbody2D rb = ballInput.GetComponent<Rigidbody2D>();
+            if (!mostrarDespeje) rb.linearVelocity = Vector2.zero;
+            rb.angularVelocity = 0f;
+            ballInput.GetComponent<BallPhysics>().ResetearVuelo();
             if (ballInput.widgetImpactoPanel != null) ballInput.widgetImpactoPanel.SetActive(false);
         }
         StartCoroutine(RutinaFinDeJugada(mensaje, resultado));
@@ -895,6 +905,9 @@ public class MatchCore : MonoBehaviour
 
     private IEnumerator RutinaFinDeJugada(string mensajeResultado, ResultadoJugada resultado)
     {
+        bool sigueAtaque = (resultado == ResultadoJugada.Regate || resultado == ResultadoJugada.Pase)
+            && Random.Range(0, 100) < ProbabilidadRemateTrasExito;
+        Vector2? origen = sigueAtaque ? ballInput.transform.position - anclaCanchaJugada.position : null;
         switch (resultado)
         {
             case ResultadoJugada.Gol:
@@ -903,10 +916,6 @@ public class MatchCore : MonoBehaviour
                 ActualizarMarcador();
                 break;
             case ResultadoJugada.Regate:
-                float avance = ballInput.transform.position.y - anclaCanchaJugada.position.y;
-                ataqueTrasRegate = avance >= limiteAlto / 2f;
-                ReproducirSonido(audioRegateExitoso);
-                break;
             case ResultadoJugada.Pase:
                 ReproducirSonido(audioRegateExitoso);
                 break;
@@ -916,14 +925,20 @@ public class MatchCore : MonoBehaviour
                 break;
         }
 
-        yield return new WaitForSeconds(resultado == ResultadoJugada.Gol ? 0.8f : 0.4f);
+        yield return new WaitForSeconds(resultado == ResultadoJugada.Gol ? 0.8f : 0.65f);
 
         string colorTexto = resultado == ResultadoJugada.Gol ? "#FFD700" :
             resultado == ResultadoJugada.Fallo ? "#FFA07A" : "#52FF78";
 
-        VolverAlRelato();
         RegistrarEvento($"<color={colorTexto}><b>Minuto {minutoActual}':</b> {mensajeResultado}</color>");
-
+        if (sigueAtaque)
+        {
+            RegistrarEvento($"Minuto {minutoActual}': La jugada sigue con un remate.");
+            minutosDesdeOportunidad = 0;
+            PrepararJugadaInteractiva(TipoJugada.Tiro, origen);
+            yield break;
+        }
+        VolverAlRelato();
         fase = Fase.Simulacion;
     }
 

@@ -6,6 +6,7 @@ public class EventManager : MonoBehaviour
     // Declaración de todos los eventos del sistema
     public static event Action OnPlayerStartedAiming;
     public static event Action OnBallStolen;
+    public static event Action OnAtajada;
     public static event Action<int, int> OnSimulacionAvanzo; 
     public static event Action OnGolAnotado; 
     public static event Action OnBalonPerdido; 
@@ -32,8 +33,9 @@ public class EventManager : MonoBehaviour
         OnRegateExitoso?.Invoke();
     }
 
-    public static void TriggerOnBallStolen()
+    public static void TriggerOnBallStolen(bool esArquero = false)
     {
+        if (esArquero) OnAtajada?.Invoke();
         OnBallStolen?.Invoke(); // Corregido: Ahora dispara el robo correctamente
     }
 

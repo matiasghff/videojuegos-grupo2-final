@@ -25,14 +25,12 @@ public class IndicadorTiro : MonoBehaviour
     [Header("Guia")]
     public float largoGuiaMaximo = 3f;
     public float grosorGuia = 0.02f;
-    public float puntosPorUnidad = 3f;
 
     [Header("Color segun fuerza")]
     public Gradient colorPorFuerza;
 
     private BallInput ballInput;
     private Rigidbody2D rbPelota;
-    private Material materialGuia;
 
     void Reset()
     {
@@ -44,13 +42,7 @@ public class IndicadorTiro : MonoBehaviour
         if (colorPorFuerza == null) colorPorFuerza = GradienteBase();
         ballInput = GetComponentInParent<BallInput>();
         if (ballInput != null) rbPelota = ballInput.GetComponent<Rigidbody2D>();
-        PrepararGuia();
         Mostrar(false);
-    }
-
-    void OnDestroy()
-    {
-        if (materialGuia != null) Destroy(materialGuia);
     }
 
     void LateUpdate()
@@ -118,24 +110,6 @@ public class IndicadorTiro : MonoBehaviour
         if (punta != null) punta.enabled = ver;
         if (anillo != null) anillo.enabled = ver;
         if (guia != null) guia.enabled = ver;
-    }
-
-    // textura de puntos para la guia (2 px llenos, 2 vacios)
-    private void PrepararGuia()
-    {
-        if (guia == null || guia.sharedMaterial == null) return;
-        Texture2D puntos = new Texture2D(4, 1, TextureFormat.RGBA32, false)
-        {
-            wrapMode = TextureWrapMode.Repeat,
-            filterMode = FilterMode.Point
-        };
-        puntos.SetPixels(new[] { Color.white, Color.white, Color.clear, Color.clear });
-        puntos.Apply();
-
-        materialGuia = new Material(guia.sharedMaterial) { mainTexture = puntos };
-        materialGuia.mainTextureScale = new Vector2(puntosPorUnidad, 1f);
-        guia.material = materialGuia;
-        guia.textureMode = LineTextureMode.Tile;
     }
 
     public static Gradient GradienteBase()
