@@ -48,6 +48,9 @@ public class BallInput : MonoBehaviour
     [HideInInspector]
     public bool jugadaIniciada = false;
 
+    // avisa cuando se patea (sonido, animaciones)
+    public static event System.Action AlPatear;
+
     // Última calidad del clic (0 a 1) y desvío aplicado: útil para feedback y pruebas
     public float UltimaCalidad { get; private set; } = 1f;
     public float UltimoDesvioGrados { get; private set; } = 0f;
@@ -186,6 +189,8 @@ public class BallInput : MonoBehaviour
 
         if (ballPhysics != null) ballPhysics.IniciarVuelo(impulso); // aplica también elevación y comba
         else rb.AddForce(impulso, ForceMode2D.Impulse);
+
+        AlPatear?.Invoke();
     }
 
     // La llama el selector cuando se acaba el tiempo del clic de precisión
