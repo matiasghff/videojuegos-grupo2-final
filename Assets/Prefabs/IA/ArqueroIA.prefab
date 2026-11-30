@@ -12,6 +12,10 @@ PrefabInstance:
       propertyPath: m_Name
       value: ArqueroIA
       objectReference: {fileID: 0}
+    - target: {fileID: 3818595043522943943, guid: 4dabac37b57eca44f94921a0b20a8a02, type: 3}
+      propertyPath: m_Sprite
+      value: 
+      objectReference: {fileID: -858038707, guid: 05f027e91b64847f28811658f1400589, type: 3}
     - target: {fileID: 5513292019784693857, guid: 4dabac37b57eca44f94921a0b20a8a02, type: 3}
       propertyPath: esArquero
       value: 1

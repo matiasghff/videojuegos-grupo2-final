@@ -26,6 +26,12 @@ Demo 2D de fútbol. El partido se simula minuto a minuto y se interrumpe cuando 
 - **Shift + G**: termina el partido en curso con victoria 3–0 y da los 2 XP normales. Prueba desde una jugada o en el descanso: aparece el resultado y puedes continuar. En la final ganas la copa. No cambia un resultado que ya se mostró.
 - Los atajos están inactivos en la pantalla de nombre. Se incluyen en el ejecutable para el informe de entrega.
 
+## Sprites de cancha
+
+- Los sprites de [cancha](Assets/Arte/Cancha.png) son originales del proyecto; no usan material de terceros. Los prefabs conservan sus colisiones y su IA.
+- El protagonista se reconoce por el indicador sobre la cabeza. Da pasos al regatear y se queda en el lugar del golpe mientras sale el balón. El arquero se distingue por los guantes y cambia de pose al atajar.
+- Los avisos de jugada tienen texto, no solo color. Para probarlos sin torneo, abre [`PruebaIA.unity`](Assets/Pruebas/PruebaIA.unity): prueba el regate con **1** y el tiro con **3**. Usa **R** para repetir.
+
 ## Trabajar en paralelo
 
 - Cada integrante abre su propio clon en Unity. `develop` es la rama compartida: actualízala con `git pull --ff-only` antes de trabajar y vuelve a sincronizar antes de subir cambios. Si usas ramas por issue, los PR van hacia `develop`. Incluye los `.meta` junto con sus assets.
