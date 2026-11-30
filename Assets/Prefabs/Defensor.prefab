@@ -12,6 +12,7 @@ GameObject:
   - component: {fileID: 6280756717622969068}
   - component: {fileID: 5790982202481472689}
   - component: {fileID: 963922766788279876}
+  - component: {fileID: 2619032362416883282}
   m_Layer: 0
   m_Name: Defensor
   m_TagString: Untagged
@@ -81,10 +82,10 @@ SpriteRenderer:
   m_GlobalIlluminationMeshLod: 0
   m_SortingLayerID: 0
   m_SortingLayer: 0
-  m_SortingOrder: 0
+  m_SortingOrder: 1
   m_MaskInteraction: 0
-  m_Sprite: {fileID: -2413806693520163455, guid: a86470a33a6bf42c4b3595704624658b, type: 3}
-  m_Color: {r: 1, g: 0.0047169924, b: 0.0047169924, a: 1}
+  m_Sprite: {fileID: 725370939, guid: 05f027e91b64847f28811658f1400589, type: 3}
+  m_Color: {r: 1, g: 1, b: 1, a: 1}
   m_FlipX: 0
   m_FlipY: 0
   m_DrawMode: 0
@@ -157,3 +158,20 @@ CircleCollider2D:
   m_CompositeOrder: 0
   m_Offset: {x: 0, y: 0}
   m_Radius: 0.5
+--- !u!114 &2619032362416883282
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7790950557932207698}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 3c223ee1caa04a258cdba6580da00811, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::VistaFutbolista
+  quieto: {fileID: 725370939, guid: 05f027e91b64847f28811658f1400589, type: 3}
+  pasoA: {fileID: -705484250, guid: 05f027e91b64847f28811658f1400589, type: 3}
+  pasoB: {fileID: 996451697, guid: 05f027e91b64847f28811658f1400589, type: 3}
+  arquero: {fileID: -858038707, guid: 05f027e91b64847f28811658f1400589, type: 3}
+  atajada: {fileID: -1992528588, guid: 05f027e91b64847f28811658f1400589, type: 3}

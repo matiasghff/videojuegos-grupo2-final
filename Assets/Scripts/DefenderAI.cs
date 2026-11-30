@@ -219,7 +219,8 @@ public class DefenderAI : MonoBehaviour
         }
         rb.MovePosition(nuevaPos);
 
-        if (colorearSegunAccion && sprite != null) sprite.color = ColorDeAccion(accion.Nombre);
+        if (colorearSegunAccion && sprite != null)
+            sprite.color = Color.Lerp(colorOriginal, ColorDeAccion(accion.Nombre), 0.35f);
     }
 
     // ------------------------------------------------------------------
