@@ -724,7 +724,14 @@ public class MatchCore : MonoBehaviour
                 float alturaMeta = Mathf.Clamp(posBalon.y + yAcumulado,
                     anclaCanchaJugada.position.y + metaRegateY.x, anclaCanchaJugada.position.y + metaRegateY.y);
                 checkpointRegate.transform.position = new Vector3(anclaCanchaJugada.position.x, alturaMeta, -2f);
-                if (formacionesVisuales != null && vistaMetaRegate != null) vistaMetaRegate.CambiarAncho(formacionesVisuales.anchoMediaCancha * 2f);
+                if (formacionesVisuales != null)
+                {
+                    // la meta cubre todo el ancho: el dibujo y el trigger
+                    float ancho = formacionesVisuales.anchoMediaCancha * 2f;
+                    if (vistaMetaRegate != null) vistaMetaRegate.CambiarAncho(ancho);
+                    BoxCollider2D zona = checkpointRegate.GetComponent<BoxCollider2D>();
+                    if (zona != null) zona.size = new Vector2(ancho, 0.4f);
+                }
             }
         }
         else
