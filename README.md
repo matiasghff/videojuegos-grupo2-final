@@ -32,13 +32,20 @@ Demo 2D de fútbol. El partido se simula minuto a minuto y se interrumpe cuando 
 - El protagonista se reconoce por el indicador sobre la cabeza. Da pasos al regatear y se queda en el lugar del golpe mientras sale el balón. El arquero se distingue por los guantes y cambia de pose al atajar.
 - Los avisos de jugada tienen texto, no solo color. Para probarlos sin torneo, abre [`PruebaIA.unity`](Assets/Pruebas/PruebaIA.unity): prueba el regate con **1** y el tiro con **3**. Usa **R** para repetir.
 
+## Preparar la entrega para macOS
+
+1. En un clon limpio de la revisión a entregar, abre el proyecto con Unity `6000.5.6f1` y el módulo **Mac Build Support**. En **File → Build Profiles**, selecciona **macOS**, deja [`SampleScene`](Assets/Scenes/SampleScene.unity) como primera escena y elige **Intel 64-bit + Apple silicon**. Compila `UltimaJugada.app` fuera del repositorio.
+2. Prueba la app sin Unity con `open -n UltimaJugada.app --args -screen-fullscreen 0 -screen-width 1920 -screen-height 1080`. Comprueba el inicio, ritmo **x4**, regate, tiro, pase, tiro libre y córner; también un empate que vaya a penales, victoria, derrota, atajos de demo y vuelta al inicio. Verifica que la música no se duplique al cambiar de ronda o al pulsar **Backspace**, y que **Esc** cierre la app. Las escenas de [prueba](Assets/Pruebas) permiten verificar las jugadas, la tanda y el audio por separado.
+3. En **Assets → Export Package**, exporta `Assets` como `UltimaJugada.unitypackage` desde la misma revisión. El paquete conserva los assets y sus referencias; para reconstruir el proyecto completo usa también `Packages` y `ProjectSettings` del clon.
+4. Comprime la app sin cambiar la estructura del bundle: `ditto -c -k --sequesterRsrc --keepParent UltimaJugada.app UltimaJugada-macOS.zip`. Registra `git rev-parse --short HEAD` junto a los dos archivos.
+
 ## Trabajar en paralelo
 
 - Cada integrante abre su propio clon en Unity. `develop` es la rama compartida: actualízala con `git pull --ff-only` antes de trabajar y vuelve a sincronizar antes de subir cambios. Si usas ramas por issue, los PR van hacia `develop`. Incluye los `.meta` junto con sus assets.
 - Cuando la demo esté integrada y probada, abre un PR de `develop` a `main`. No subas trabajo parcial directamente a `main`.
 - **Partido y torneo (@matiasghff):** `MatchCore`, `MatchPhaseUI`, marcador, progresión, menús y la escena principal. Solo esta persona guarda cambios en `SampleScene.unity` y conecta ahí los prefabs al integrar.
 - **Cancha (@m-esp):** `BallInput`, `BallPhysics`, actores, IA, reglas locales de cada jugada y prefabs. Prueba tus componentes en escenas de prueba independientes; entrega prefabs y registra los campos que falten enlazar en la escena principal.
-- **Pase y pelota parada (#5):** el Inspector de `GameManager` tiene un campo para cada prefab. El pase ya está conectado; los campos sin asignar no entran en la rotación. [`JugadaPreparada`](Assets/Scripts/Golpeo/JugadaPreparada.cs) coloca el balón y activa a sus receptores. La cancha informa el resultado por `EventManager`; no cambia el marcador ni reanuda el reloj.
+- **Pase y pelota parada (#5):** el pase, el tiro libre y el córner están conectados a `GameManager`. [`JugadaPreparada`](Assets/Scripts/Golpeo/JugadaPreparada.cs) coloca el balón y activa a sus receptores. La cancha informa el resultado por `EventManager`; no cambia el marcador ni reanuda el reloj.
 - **Atributos de cancha:** `MatchCore` pasa los multiplicadores efectivos al `BallInput` compartido y deja que ese componente calcule el golpeo o el regate. También pasa los atributos al preparar la jugada: `ReceptorAdicional` habilita el tercer compañero en el prefab de pase.
 - **Tanda jugable (#7):** el componente que implementa [`TandaPenales`](Assets/Scripts/TandaPenales.cs) se asigna a `MatchCore` en el Inspector. `Iniciar` recibe un callback: devuelve `true` si gana el jugador, sin cambiar el marcador del partido. `Cancelar` limpia la tanda al volver al inicio o saltar de ronda. Sin componente asignado, el torneo usa un desempate provisional identificado en el resultado.
 - El ejecutable de entrega es para macOS. El otro integrante puede desarrollar y probar la misma base en Unity para Windows sin modificar los ajustes de plataforma compartidos para su trabajo diario.

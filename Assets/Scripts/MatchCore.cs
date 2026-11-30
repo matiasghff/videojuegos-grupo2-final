@@ -11,7 +11,7 @@ public class MatchCore : MonoBehaviour
     public static MatchCore Instancia;
 
     private enum Fase { Inicio, Simulacion, PreviaJugada, Jugada, ResolviendoJugada, Entretiempo, Desempate, Resultado, Reiniciando }
-    private enum TipoJugada { Tiro, Regate, Pase, PelotaParada }
+    private enum TipoJugada { Tiro, Regate, Pase, TiroLibre, Corner }
     private enum ResultadoJugada { Gol, Regate, Pase, Fallo }
 
     private static readonly string[] rondas = { "Cuartos de final", "Semifinal", "Final" };
@@ -44,6 +44,7 @@ public class MatchCore : MonoBehaviour
     public GameObject checkpointRegate; 
     [SerializeField] private JugadaEspecial prefabPase;
     [SerializeField] private JugadaEspecial prefabPelotaParada;
+    [SerializeField] private JugadaEspecial prefabCorner;
 
     [Header("Anclas de Posición")]
     public Transform anclaCanchaCronologia; 
@@ -153,6 +154,7 @@ public class MatchCore : MonoBehaviour
 
         if (panelInicio != null) panelInicio.SetActive(true);
         if (formacionesVisuales != null) formacionesVisuales.MostrarFichas(false);
+        AudioJuego.Instancia?.ModoMenu();
     }
 
     public void BotonEmpezarPartido()
@@ -194,6 +196,7 @@ public class MatchCore : MonoBehaviour
         SetModoNormal();
         
         if (formacionesVisuales != null) formacionesVisuales.MostrarFichas(true);
+        AudioJuego.Instancia?.ModoPartido();
     }
 
     void Update()
@@ -587,7 +590,8 @@ public class MatchCore : MonoBehaviour
         var opciones = new List<TipoJugada> { TipoJugada.Tiro };
         if (!ofensiva) opciones.Add(TipoJugada.Regate);
         if (prefabPase != null) opciones.Add(TipoJugada.Pase);
-        if (prefabPelotaParada != null) opciones.Add(TipoJugada.PelotaParada);
+        if (prefabPelotaParada != null) opciones.Add(TipoJugada.TiroLibre);
+        if (prefabCorner != null) opciones.Add(TipoJugada.Corner);
         return opciones[Random.Range(0, opciones.Count)];
     }
 
@@ -706,11 +710,17 @@ public class MatchCore : MonoBehaviour
         else
         {
             bool esPase = tipoJugada == TipoJugada.Pase;
-            if (tituloPausa != null) tituloPausa.text = esPase ? "¡PASE!" : "¡PELOTA PARADA!";
+            JugadaEspecial prefab = tipoJugada switch
+            {
+                TipoJugada.Pase => prefabPase,
+                TipoJugada.TiroLibre => prefabPelotaParada,
+                _ => prefabCorner
+            };
+            if (tituloPausa != null)
+                tituloPausa.text = prefab is JugadaPreparada preparada ? preparada.titulo : "¡PELOTA PARADA!";
             DesplazarCanchaYCamara(esPase ? camaraMedioCampo : camaraAreaRival, anclaCanchaJugada);
             ballInput.modoDribbling = false;
             ballInput.gameObject.SetActive(true);
-            JugadaEspecial prefab = esPase ? prefabPase : prefabPelotaParada;
             jugadaEspecialActiva = Instantiate(prefab, anclaCanchaJugada.position, Quaternion.identity);
             jugadaEspecialActiva.Preparar(ballInput, atributos);
         }
@@ -784,10 +794,14 @@ public class MatchCore : MonoBehaviour
         }
 
         int rondaEmpatada = ronda;
+        if (formacionesVisuales != null) formacionesVisuales.MostrarFichas(false);
         tandaPenales.Iniciar(gano =>
         {
             if (fase == Fase.Desempate && ronda == rondaEmpatada)
+            {
+                if (formacionesVisuales != null) formacionesVisuales.MostrarFichas(true);
                 MostrarResultado(gano, gano ? "Ganaste por penales.\n" : "Perdiste por penales.\n");
+            }
         });
     }
 
@@ -848,13 +862,13 @@ public class MatchCore : MonoBehaviour
 
     private void EventoGol()
     {
-        if (tipoJugadaActual == TipoJugada.Tiro || tipoJugadaActual == TipoJugada.PelotaParada)
+        if (tipoJugadaActual == TipoJugada.Tiro || tipoJugadaActual == TipoJugada.TiroLibre || tipoJugadaActual == TipoJugada.Corner)
             ResolverJugada("¡GOOOOOOOOL! Extraordinaria resolución de cara al arco rival.", ResultadoJugada.Gol);
     }
 
     private void EventoPase()
     {
-        if (tipoJugadaActual == TipoJugada.Pase || tipoJugadaActual == TipoJugada.PelotaParada)
+        if (tipoJugadaActual == TipoJugada.Pase || tipoJugadaActual == TipoJugada.Corner)
             ResolverJugada("¡Pase completado! Tu compañero recibe el balón.", ResultadoJugada.Pase);
     }
 

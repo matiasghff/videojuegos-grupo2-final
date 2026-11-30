@@ -6,13 +6,16 @@
 - No toca marcador, ronda ni menús. Al terminar deja la escena como estaba.
 
 ## Conectarla en SampleScene
+
+La escena principal ya tiene esta configuración:
+
 1. Arrastrar `Prefabs/Tanda/TandaPenales` a la escena.
 2. Llenar en el Inspector:
    - Pelota → `Pelota`
    - Ancla → `PosicionJugada`
    - Camara Tanda → `CamaraAreaRival`
    - Ocultar Durante Tanda → `CamaraGeneral`, `CamaraMedioCampo` y el panel del relato
-   - Contenedor Cancha → `CanchaContenedor` (para que calce el arco)
+   - Contenedor Cancha → `GestorFormaciones` (el objeto que mueve `MatchCore` para alinear el arco)
 3. Arrastrarla al campo **Tanda Penales** de MatchCore.
 
 ## Probar
@@ -20,5 +23,3 @@
 - T iniciar, C cancelar
 - G / F gol o fallo forzado
 - 1 / 2 / 3: el rival nunca convierte / siempre convierte / 70%
-
-El prefab y la escena de prueba se arman desde el menú **Última Jugada → Crear tanda de penales**.

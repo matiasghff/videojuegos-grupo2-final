@@ -52,7 +52,7 @@ MonoBehaviour:
   titulo: TIRO DE ESQUINA!
   iniciosPelota:
   - {fileID: 6652451752918812355}
-  receptor: {fileID: 3189910914492448770, guid: 5130c6660f64d5c45905ac3eb7bf0efe, type: 3}
+  receptor: {fileID: 5701734676842262098}
 --- !u!1 &6599649742483088238
 GameObject:
   m_ObjectHideFlags: 0
@@ -203,6 +203,17 @@ PrefabInstance:
     m_AddedGameObjects: []
     m_AddedComponents: []
   m_SourcePrefab: {fileID: 100100000, guid: 5130c6660f64d5c45905ac3eb7bf0efe, type: 3}
+--- !u!114 &5701734676842262098 stripped
+MonoBehaviour:
+  m_CorrespondingSourceObject: {fileID: 3189910914492448770, guid: 5130c6660f64d5c45905ac3eb7bf0efe, type: 3}
+  m_PrefabInstance: {fileID: 2485856390557372726}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 6e7ae65af7a78b84b82061ab607e918c, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: Assembly-CSharp::TeammateAI
 --- !u!4 &5283789650189045844 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: 7722621705426420066, guid: 5130c6660f64d5c45905ac3eb7bf0efe, type: 3}

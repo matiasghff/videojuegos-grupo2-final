@@ -40,7 +40,7 @@ Armados a mano con los prefabs del #6. Las posiciones son relativas al centro de
 
 ## Integración en MatchCore
 
-El pase está conectado en `SampleScene`. `MatchCore` instancia la jugada en el ancla, configura `multiplicadorFuerza/Precision/Velocidad` en el balón y llama a `Preparar(ballInput, atributos)`. La jugada usa `ReceptorAdicional` para activar al tercer receptor. `OnPaseExitoso` cierra el pase sin cambiar el marcador. Pelota parada sigue pendiente de conexión a la rotación.
+El pase, el tiro libre y el córner entran en la rotación de `SampleScene`. `MatchCore` instancia la jugada en el ancla, configura `multiplicadorFuerza/Precision/Velocidad` en el balón y llama a `Preparar(ballInput, atributos)`. La jugada usa `ReceptorAdicional` para activar al tercer receptor. `OnPaseExitoso` cierra el pase o centro recibido sin cambiar el marcador.
 
 Las escenas separadas y la tanda pueden seguir usando `Iniciar(ballInput)` sin los recursos del torneo.
 
